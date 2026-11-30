@@ -1310,13 +1310,24 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                       keyboardType: TextInputType.number,
                       maxLines: 1,
                       decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
-                        enabledBorder: const OutlineInputBorder(),
+                        border: OutlineInputBorder(
+                          borderSide: BorderSide(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                         focusedBorder: OutlineInputBorder(
                           borderSide: BorderSide(
                             color: Theme.of(context).colorScheme.primary,
                             width: 2,
                           ),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         isDense: false,
                         constraints: const BoxConstraints(
@@ -1333,9 +1344,9 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                         ),
                         prefixIcon: isSearchActive
                             ? null
-                            : const Icon(Icons.search, size: 20),
+                            : Icon(Icons.search, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
-                      style: const TextStyle(fontSize: 13),
+                      style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
                       onChanged: (value) {
                         _searchDebounce?.cancel();
                         _searchDebounce = Timer(
@@ -1376,7 +1387,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                       _sortDescending
                           ? Icons.arrow_downward
                           : Icons.arrow_upward,
-                      color: Theme.of(context).colorScheme.primary,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
                     ),
                     style: IconButton.styleFrom(
                       backgroundColor: Theme.of(
@@ -1409,10 +1420,10 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Text(
                   'Ch. ${_formatChapterNumber(chapterNumber)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Colors.grey,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -1436,10 +1447,10 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.03),
+                        color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -1452,13 +1463,13 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     ),
                     leading: Icon(
                       isRead ? Icons.check_circle : Icons.menu_book_rounded,
-                      color: isRead ? Colors.green : Colors.blue,
+                      color: isRead ? Colors.green : Theme.of(context).colorScheme.primary,
                     ),
                     title: Text(
                       chapter['title']?.toString() ?? 'Không có tiêu đề',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        color: isRead ? Colors.grey.shade600 : null,
+                        color: isRead ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.onSurface,
                         decoration: isRead ? TextDecoration.lineThrough : null,
                       ),
                       maxLines: 1,
@@ -1468,7 +1479,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                       'Source: ${source.isEmpty ? 'Không rõ' : source}${commentCount > 0 ? ' · $commentCount bình luận' : ''}',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.grey.shade600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     trailing: Row(
@@ -1483,14 +1494,14 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                                 Icon(
                                   Icons.comment_outlined,
                                   size: 16,
-                                  color: Colors.grey.shade600,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   commentCount > 99 ? '99+' : commentCount.toString(),
                                   style: TextStyle(
                                     fontSize: 13,
-                                    color: Colors.grey.shade600,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -1500,7 +1511,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                         Icon(
                           isRead ? Icons.done : Icons.arrow_forward_ios_rounded,
                           size: 16,
-                          color: isRead ? Colors.green : null,
+                          color: isRead ? Colors.green : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ],
                     ),

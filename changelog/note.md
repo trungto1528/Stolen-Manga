@@ -1,4 +1,6 @@
 # Changelog
 
-## Anime
-- Sửa lại tí giao diện (part 2).
+## Reading
+- Sắp xếp theo thời gian.
+## StoryDetail
+- Sửa giao diện nút bị lỗi.

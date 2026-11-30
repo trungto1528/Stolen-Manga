@@ -102,11 +102,24 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     final entries = readingList.entries.toList()..sort(
           (a, b) {
-            final aNum = (a.value['chapterNumber'] as num?)?.toDouble() ?? 0;
-            final bNum = (b.value['chapterNumber'] as num?)?.toDouble() ?? 0;
-            return bNum.compareTo(aNum);
+            final aTime = DateTime.tryParse(a.value['readAt']?.toString() ?? '')?.millisecondsSinceEpoch ?? 0;
+            final bTime = DateTime.tryParse(b.value['readAt']?.toString() ?? '')?.millisecondsSinceEpoch ?? 0;
+            return bTime.compareTo(aTime);
           },
         );
+
+    String formatReadTime(String? readAt) {
+      if (readAt == null) return '';
+      final dt = DateTime.tryParse(readAt);
+      if (dt == null) return '';
+      final now = DateTime.now();
+      final diff = now.difference(dt);
+      if (diff.inMinutes < 1) return 'Vừa xong';
+      if (diff.inHours < 1) return '${diff.inMinutes} phút trước';
+      if (diff.inDays < 1) return '${diff.inHours} giờ trước';
+      if (diff.inDays < 7) return '${diff.inDays} ngày trước';
+      return '${dt.day}/${dt.month}/${dt.year}';
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Reading')),
       body: Column(
@@ -208,6 +221,14 @@ class _LibraryPageState extends State<LibraryPage> {
                               style: TextStyle(
                                 fontSize: 13,
                                 color: Colors.grey.shade600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Đọc lần cuối: ${formatReadTime(chapterInfo['readAt']?.toString())}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade500,
                               ),
                             ),
                           ],
