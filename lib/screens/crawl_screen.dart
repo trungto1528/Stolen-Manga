@@ -1571,26 +1571,32 @@ class _CrawlScreenState extends State<CrawlScreen> {
               // All title variants grouped by locale, hien thi label: value.
               if (allTitlesByLocale.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                _buildMalSectionTitle(icon: Icons.title, title: 'Tất cả tên'),
-                const SizedBox(height: 8),
-                ...allTitlesByLocale.entries.expand((entry) {
-                  final locale = entry.key;
-                  final titles = entry.value;
-                  final label = _localeLabel(locale);
-                  return <Widget>[
-                    ...titles.map(
-                      (t) => Padding(
-                        padding: const EdgeInsets.only(left: 4, bottom: 2),
-                        child: _buildMalMetadataRow(
-                          icon: Icons.title,
-                          label: label,
-                          value: t,
+                ExpansionTile(
+                  initiallyExpanded: false,
+                  tilePadding: EdgeInsets.zero,
+                  title: _buildMalSectionTitle(icon: Icons.title, title: 'Tất cả tên'),
+                  children: [
+                    const SizedBox(height: 8),
+                    ...allTitlesByLocale.entries.expand((entry) {
+                      final locale = entry.key;
+                      final titles = entry.value;
+                      final label = _localeLabel(locale);
+                      return <Widget>[
+                        ...titles.map(
+                          (t) => Padding(
+                            padding: const EdgeInsets.only(left: 4, bottom: 2),
+                            child: _buildMalMetadataRow(
+                              icon: Icons.title,
+                              label: label,
+                              value: t,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                  ];
-                }),
+                        const SizedBox(height: 4),
+                      ];
+                    }),
+                  ],
+                ),
               ],
             ],
           ),
