@@ -380,10 +380,6 @@ class _CrawlScreenState extends State<CrawlScreen> {
       setState(() {
         searchResults = results;
       });
-
-      if (results.isEmpty) {
-        _showSnackBar('Không tìm thấy truyện trên $website');
-      }
     } catch (e) {
       if (!mounted) return;
       _showSnackBar('Lỗi tìm truyện: $e');
