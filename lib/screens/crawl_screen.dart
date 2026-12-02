@@ -919,11 +919,19 @@ class _CrawlScreenState extends State<CrawlScreen> {
 
                         final isDone = _isTaskDone(message);
 
+                        final rateLimitMode = task['rateLimitMode']?.toString();
                         return ListTile(
-                          title: Text(
-                            task['title']?.toString() ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  task['title']?.toString() ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              _buildRateLimitBadge(rateLimitMode),
+                            ],
                           ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2407,6 +2415,43 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
 // PROGRESS SHEET
 // =============================================================
 
+Widget _buildRateLimitBadge(String? mode) {
+  if (mode == null || mode.isEmpty) {
+    return const SizedBox.shrink();
+  }
+  final isRateLimited = mode == 'RATE_LIMITED';
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: isRateLimited ? Colors.orange.withValues(alpha: 0.15) : Colors.green.withValues(alpha: 0.15),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(
+        color: isRateLimited ? Colors.orange : Colors.green,
+        width: 1,
+      ),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          isRateLimited ? Icons.warning_amber_rounded : Icons.check_circle,
+          size: 14,
+          color: isRateLimited ? Colors.orange : Colors.green,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          isRateLimited ? 'Rate Limited' : 'Unlimited',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: isRateLimited ? Colors.orange[800] : Colors.green[800],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _ProgressSheetContent extends StatefulWidget {
   final String taskId;
   final CrawlService crawlService;
@@ -2535,10 +2580,21 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              _task!['title']?.toString() ?? '',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    _task!['title']?.toString() ?? '',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _buildRateLimitBadge(_task!['rateLimitMode']?.toString()),
+              ],
             ),
             const SizedBox(height: 20),
             LinearProgressIndicator(

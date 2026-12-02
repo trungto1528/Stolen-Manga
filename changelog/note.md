@@ -1,4 +1,4 @@
 # Changelog
 
 ## CrawlScreen
-- Sửa danh sách tên mặc định thu gọn.
+- Thêm hiển thị crawl có bị rate limit.
