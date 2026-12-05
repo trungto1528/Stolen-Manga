@@ -102,6 +102,8 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
   String source = '';
   bool usePageMode = false;
   bool tapNavigationEnabled = true;
+  String currentChapterType = '';
+  bool get isWnChapter => currentChapterType.trim().toLowerCase() == 'wn';
   bool get isWindows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
   bool get isMobile =>
@@ -125,7 +127,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       setState(() {
         scrollSensitivity =
             sensitivity.clamp(0.5, 10.0).toDouble();
-        usePageMode = pageMode;
+        usePageMode = isWnChapter ? false : pageMode;
         tapNavigationEnabled = tapNav;
       });
     } catch (e) {
@@ -135,7 +137,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
   /// Chuyển chế độ đọc sang trạng thái được chỉ định.
   /// Giao diện được cập nhật ngay, không phải chờ lưu Preferences.
   Future<void> setReaderMode(bool nextMode) async {
-    if (nextMode == usePageMode) return;
+    if (isWnChapter || nextMode == usePageMode) return;
     if (!usePageMode) {
       updateReadingProgress();
     }
@@ -191,6 +193,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
     }
   }
   Future<void> showReaderSettingsDialog() async {
+    if (isWnChapter) return;
     var selectedPageMode = usePageMode;
     var selectedSensitivity = scrollSensitivity;
     var selectedTapNavigation = tapNavigationEnabled;
@@ -482,6 +485,16 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '');
   }
+  String _resolveChapterType(int id, Map<String, dynamic> chapterData) {
+    for (final item in _allChapters) {
+      if (chapterIdOf(item) == id && item is Map) {
+        final type = item['chapterType']?.toString().trim() ?? '';
+        if (type.isNotEmpty) return type.toLowerCase();
+      }
+    }
+    // Một số backend có thể trả chapterType trực tiếp trong nội dung chapter.
+    return chapterData['chapterType']?.toString().trim().toLowerCase() ?? '';
+  }
   double parseChapterNumber(dynamic value) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '') ?? 0;
@@ -546,6 +559,11 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
         storyId: storyId,
       );
       if (!mounted) return;
+      final resolvedChapterType = _resolveChapterType(id, data);
+      final isWn = resolvedChapterType == 'wn';
+      final readerPrefs = await AppPreferences.getInstance();
+      final savedPageMode =
+          readerPrefs.getBool('reader_page_mode') ?? false;
       // Đọc trang đã lưu cho chương này để tiếp tục đọc từ trang dở.
       final savedPage = await _loadSavedPage(id);
       final newBlocks =
@@ -587,6 +605,10 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       currentChapterId = id;
       setState(() {
         chapter = data;
+        currentChapterType = resolvedChapterType;
+        // WN luôn dùng cuộn liên tục; khi quay lại truyện tranh, khôi phục
+        // chế độ từng trang đã lưu trong Preferences.
+        usePageMode = isWn ? false : savedPageMode;
         blocks = newBlocks;
         _imageIndexByBlockIndex =
             imageIndexByBlockIndex;
@@ -603,7 +625,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
           // startPage chỉ dùng một lần, tránh áp nhầm sang chương khác.
           startPage = null;
         }
-        currentPage = imageCount > 0
+        currentPage = !isWn && imageCount > 0
             ? ((initialPage != null &&
             initialPage >= 1 &&
             initialPage <= imageCount)
@@ -647,7 +669,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
                 _prefetchGeneration != prefetchGeneration,
           );
         }
-        if (totalPages > 0 && usePageMode && _pageController.hasClients) {
+        if (!isWnChapter && totalPages > 0 && usePageMode && _pageController.hasClients) {
           final targetPage =
           (currentPage - 1).clamp(0, totalPages - 1).toInt();
           _isJumpingToInitialPage = true;
@@ -657,7 +679,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
             _isJumpingToInitialPage = false;
             updateReadingProgress();
           });
-        } else if (!usePageMode && scrollController.hasClients) {
+        } else if (scrollController.hasClients) {
           // ListView được tái sử dụng khi đổi chương nên offset cũ có thể còn
           // nằm giữa chương trước. Luôn đưa về đầu chương mới trước khi dò
           // item lazy, sau đó mới nhảy tới trang đích.
@@ -665,7 +687,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
           final targetPage = openAtLastPage ? totalPages : currentPage;
           scrollController.jumpTo(0);
 
-          if (targetPage >= 1 && targetPage <= totalPages) {
+          if (!isWnChapter && targetPage >= 1 && targetPage <= totalPages) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted || currentChapterId != id) return;
               _jumpToImage(
@@ -1519,7 +1541,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
     });
   }
   void onPageChanged(int page) {
-    if (!mounted) return;
+    if (!mounted || isWnChapter) return;
     final newPage = page + 1;
     if (newPage == currentPage) return;
     setState(() {
@@ -1650,7 +1672,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
   }
   /// Nhảy một trang/ảnh trong chương. Chỉ khi đã ở biên mới chuyển chương.
   void goNextPage() {
-    if (loading || totalPages <= 0) return;
+    if (isWnChapter || loading || totalPages <= 0) return;
     if (currentPage < totalPages) {
       final targetIndex = currentPage; // currentPage là 1-based.
       if (usePageMode) {
@@ -1669,7 +1691,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
     goNext();
   }
   void goPrevPage() {
-    if (loading || totalPages <= 0) return;
+    if (isWnChapter || loading || totalPages <= 0) return;
     if (currentPage > 1) {
       final targetIndex = currentPage - 2; // 0-based.
       if (usePageMode) {
@@ -1688,7 +1710,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
     goPrev();
   }
   void handleReaderTap(TapUpDetails details, double width, {double? tapY}) {
-    if (loading || width <= 0) return;
+    if (isWnChapter || loading || width <= 0) return;
     if (!tapNavigationEnabled) return;
     if (!usePageMode) {
       if (isMobile && _mobileZoomed) return;
@@ -2562,8 +2584,13 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       builder: (context, constraints) {
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onTapUp: (details) =>
-              handleReaderTap(details, constraints.maxWidth, tapY: details.globalPosition.dy),
+          onTapUp: isWnChapter
+              ? null
+              : (details) => handleReaderTap(
+            details,
+            constraints.maxWidth,
+            tapY: details.globalPosition.dy,
+          ),
           child: SizedBox.expand(
             child: Center(
               child: SizedBox(
@@ -2914,7 +2941,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
               ),
             ],
           ),
-          if (totalPages > 0)
+          if (!isWnChapter && totalPages > 0)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
@@ -3243,11 +3270,12 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Cài đặt đọc',
-            onPressed: showReaderSettingsDialog,
-            icon: const Icon(Icons.settings),
-          ),
+          if (!isWnChapter)
+            IconButton(
+              tooltip: 'Cài đặt đọc',
+              onPressed: showReaderSettingsDialog,
+              icon: const Icon(Icons.settings),
+            ),
         ],
       ),
       body: loading
@@ -3502,3 +3530,4 @@ class _ReaderChapterImageState extends State<_ReaderChapterImage> {
     );
   }
 }
+

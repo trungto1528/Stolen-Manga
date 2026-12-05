@@ -40,7 +40,8 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   late final ValueNotifier<StoryDownloadProgress> _downloadNotifier;
   List<dynamic> chapters = [];
   String? _selectedChapterSource;
-  bool _sortDescending = true;
+  String _selectedChapterType = 'man'; // 'man' or 'wn'
+  bool _sortDescending = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   Timer? _searchDebounce;
@@ -549,8 +550,28 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     return sources.toList()..sort();
   }
 
+  Map<String, int> get chapterTypeCounts {
+    final counts = {'man': 0, 'wn': 0};
+    for (final chapter in chapters) {
+      if (chapter is! Map) continue;
+      final chapterType = chapter['chapterType']?.toString().toLowerCase() ?? 'man';
+      if (counts.containsKey(chapterType)) {
+        counts[chapterType] = counts[chapterType]! + 1;
+      } else {
+        counts[chapterType] = 1;
+      }
+    }
+    return counts;
+  }
+
   List<dynamic> get filteredChapters {
     var result = chapters;
+    // Filter by chapterType first (man/wn)
+    result = result.where((chapter) {
+      if (chapter is! Map) return false;
+      final chapterType = chapter['chapterType']?.toString().toLowerCase() ?? 'man';
+      return chapterType == _selectedChapterType;
+    }).toList();
     if (_selectedChapterSource != null) {
       result = result.where((chapter) {
         if (chapter is! Map) return false;
@@ -597,6 +618,14 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   void _onChapterSourceChanged(String? source) {
     setState(() {
       _selectedChapterSource = source;
+      _currentPage = 0;
+    });
+  }
+
+  void _onChapterTypeChanged(String type) {
+    setState(() {
+      _selectedChapterType = type;
+      _selectedChapterSource = null;
       _currentPage = 0;
     });
   }
@@ -1196,6 +1225,48 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     );
   }
 
+  Widget _buildChapterTypeTab(String type, String label) {
+    final isSelected = _selectedChapterType == type;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return InkWell(
+      onTap: () => _onChapterTypeChanged(type),
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+        decoration: BoxDecoration(
+          color: isSelected ? colorScheme.primary : colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? colorScheme.primary : colorScheme.outlineVariant,
+            width: isSelected ? 2 : 1.5,
+          ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: colorScheme.primary.withValues(alpha: 0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildChaptersContent() {
     final paginated = paginatedChapters;
     final isSearchActive =
@@ -1211,6 +1282,21 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
           child: Text(
             'Danh sách chương',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+        ),
+        // Chapter Type Tabs (Man / Webnovel)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: _buildChapterTypeTab('man', 'Man/ (${chapterTypeCounts['man'] ?? 0})'),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildChapterTypeTab('wn', 'Wn (${chapterTypeCounts['wn'] ?? 0})'),
+              ),
+            ],
           ),
         ),
         Padding(
