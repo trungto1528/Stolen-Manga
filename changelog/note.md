@@ -1,4 +1,4 @@
 # Changelog
 
-## StoryDetailScreen
-- Tạo tab riêng cho họ nhà Man (éo phải Man đần) và Wn (WebNovel, éo phải W/n 3107).
+## CrawlScreen
+- Sửa tí giao diện để hỗ trợ người có IQ nhiệt độ phòng.

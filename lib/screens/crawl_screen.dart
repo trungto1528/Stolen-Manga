@@ -25,9 +25,17 @@ class _CrawlScreenState extends State<CrawlScreen> {
   Map<String, dynamic>? data;
 
   List<Map<String, dynamic>> searchResults = [];
-  List<String> websites = [];
+  List<Map<String, dynamic>> websites = [];
 
+  String selectedChapterType = 'man';
   String? selectedWebsite;
+
+  List<Map<String, dynamic>> get websitesForSelectedType {
+    return websites.where((website) {
+      return website['chapterType']?.toString().toLowerCase() ==
+          selectedChapterType;
+    }).toList();
+  }
   int? _selectedStoryId;
 
   bool _createNewStory = true;
@@ -82,12 +90,12 @@ class _CrawlScreenState extends State<CrawlScreen> {
   List<Map<String, dynamic>> get selectedChapters {
     return chapters
         .where((chapter) {
-          final map = chapter as Map;
-          return !_isCrawled(map) && map['choosen'] == true;
-        })
+      final map = chapter as Map;
+      return !_isCrawled(map) && map['choosen'] == true;
+    })
         .map<Map<String, dynamic>>((chapter) {
-          return Map<String, dynamic>.from(chapter as Map);
-        })
+      return Map<String, dynamic>.from(chapter as Map);
+    })
         .toList();
   }
 
@@ -111,7 +119,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
     return {
       'Referer': _getWebsiteReferer(storyUrl),
       'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
           'AppleWebKit/537.36 (KHTML, like Gecko) '
           'Chrome/146.0.0.0 Safari/537.36',
     };
@@ -213,7 +221,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       if (part.isEmpty) {
         throw FormatException(
           'Có khoảng chương bị bỏ trống. '
-          'Ví dụ hợp lệ: 1-20,30-50',
+              'Ví dụ hợp lệ: 1-20,30-50',
         );
       }
 
@@ -222,7 +230,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       if (match == null) {
         throw FormatException(
           'Khoảng "$part" không hợp lệ. '
-          'Ví dụ: 1-20,30-50,60',
+              'Ví dụ: 1-20,30-50,60',
         );
       }
 
@@ -268,7 +276,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
           }
 
           final matched = ranges.any(
-            (range) => chapterOrder >= range.$1 && chapterOrder <= range.$2,
+                (range) => chapterOrder >= range.$1 && chapterOrder <= range.$2,
           );
 
           chapter['choosen'] = matched;
@@ -302,6 +310,40 @@ class _CrawlScreenState extends State<CrawlScreen> {
   }
 
   // =========================================================
+  // CHAPTER TYPE
+  // =========================================================
+
+  void _changeChapterType(String chapterType) {
+    final normalizedType = chapterType.toLowerCase();
+
+    if (normalizedType != 'man' && normalizedType != 'wn') {
+      return;
+    }
+
+    if (normalizedType == selectedChapterType) {
+      return;
+    }
+
+    final availableWebsites = websites.where((website) {
+      return website['chapterType']?.toString().toLowerCase() ==
+          normalizedType;
+    }).toList();
+
+    setState(() {
+      selectedChapterType = normalizedType;
+      selectedWebsite = availableWebsites.isNotEmpty
+          ? availableWebsites.first['name']?.toString()
+          : null;
+
+      searchResults = [];
+      data = null;
+      _selectedStoryId = null;
+      _createNewStory = true;
+      chapterRangeController.clear();
+    });
+  }
+
+  // =========================================================
   // LOAD WEBSITES
   // =========================================================
 
@@ -316,15 +358,26 @@ class _CrawlScreenState extends State<CrawlScreen> {
       if (!mounted) return;
 
       setState(() {
-        websites = results.where((name) => name.isNotEmpty).toSet().toList();
+        websites = results;
 
-        if (!websites.contains(selectedWebsite)) {
-          selectedWebsite = websites.isNotEmpty ? websites.first : null;
+        final availableWebsites = websitesForSelectedType;
+        final selectedWebsiteExists = availableWebsites.any(
+              (website) => website['name']?.toString() == selectedWebsite,
+        );
+
+        if (!selectedWebsiteExists) {
+          selectedWebsite = availableWebsites.isNotEmpty
+              ? availableWebsites.first['name']?.toString()
+              : null;
         }
       });
 
       if (websites.isEmpty) {
         _showSnackBar('Backend chưa đăng ký website cào nào');
+      } else if (websitesForSelectedType.isEmpty) {
+        _showSnackBar(
+          'Backend chưa đăng ký crawler loại ${selectedChapterType.toUpperCase()}',
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -469,7 +522,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
         );
         final metadataId =
             metadataResult['metadataId']?.toString() ??
-            metadataResult['providerId']?.toString();
+                metadataResult['providerId']?.toString();
         final metadataInfo = metadataResult['metadataInfo'];
 
         if (provider != null &&
@@ -520,13 +573,13 @@ class _CrawlScreenState extends State<CrawlScreen> {
   }
 
   Future<void> _fetchChapters(
-    String url, {
-    Map<String, dynamic>? preCrawledData,
-    String? originalTitle,
-    Map<String, dynamic>? metadataInfo,
-    MetadataProvider? metadataProvider,
-    String? metadataId,
-  }) async {
+      String url, {
+        Map<String, dynamic>? preCrawledData,
+        String? originalTitle,
+        Map<String, dynamic>? metadataInfo,
+        MetadataProvider? metadataProvider,
+        String? metadataId,
+      }) async {
     print(
       '[CrawlScreen][_fetchChapters] bat dau url=$url preCrawled=${preCrawledData != null}',
     );
@@ -554,12 +607,12 @@ class _CrawlScreenState extends State<CrawlScreen> {
 
       normalizedData['chapters'] = (normalizedData['chapters'] as List? ?? [])
           .map((rawChapter) {
-            final chapter = Map<String, dynamic>.from(rawChapter as Map);
-            final isCrawled = _isCrawled(chapter);
-            chapter['crawled'] = isCrawled;
-            chapter['choosen'] = !isCrawled;
-            return chapter;
-          })
+        final chapter = Map<String, dynamic>.from(rawChapter as Map);
+        final isCrawled = _isCrawled(chapter);
+        chapter['crawled'] = isCrawled;
+        chapter['choosen'] = !isCrawled;
+        return chapter;
+      })
           .toList();
 
       final initialStoryId = _readStoryId(normalizedData['selectedStoryId']);
@@ -764,18 +817,18 @@ class _CrawlScreenState extends State<CrawlScreen> {
 
         final resolvedProvider =
             provider ??
-            (payload['mangaDexInfo'] != null
-                ? MetadataProvider.mangaDex
-                : null);
+                (payload['mangaDexInfo'] != null
+                    ? MetadataProvider.mangaDex
+                    : null);
 
         final metadataId =
             completeMetadataInfo['metadataId']?.toString() ??
-            completeMetadataInfo['providerId']?.toString() ??
-            completeMetadataInfo['mangaDexId']?.toString() ??
-            completeMetadataInfo['id']?.toString() ??
-            payload['metadataId']?.toString() ??
-            payload['mangaDexId']?.toString() ??
-            '';
+                completeMetadataInfo['providerId']?.toString() ??
+                completeMetadataInfo['mangaDexId']?.toString() ??
+                completeMetadataInfo['id']?.toString() ??
+                payload['metadataId']?.toString() ??
+                payload['mangaDexId']?.toString() ??
+                '';
 
         payload['metadataInfo'] = completeMetadataInfo;
 
@@ -811,8 +864,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
         if (resolvedProvider == MetadataProvider.comick) {
           final comickCover =
               completeMetadataInfo['cover']?.toString().trim() ??
-              payload['cover']?.toString().trim() ??
-              '';
+                  payload['cover']?.toString().trim() ??
+                  '';
 
           if (comickCover.isNotEmpty) {
             payload['cover'] = comickCover;
@@ -837,8 +890,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
 
       debugPrint(
         '[CrawlScreen][Import] provider=${payload['metadataProvider']} '
-        'cover=${payload['cover']} '
-        'coverUrl=${payload['coverUrl']}',
+            'cover=${payload['cover']} '
+            'coverUrl=${payload['coverUrl']}',
       );
 
       final res = await crawlService.importStory(payload, widget.userId);
@@ -956,6 +1009,16 @@ class _CrawlScreenState extends State<CrawlScreen> {
       );
     }
 
+    if (websitesForSelectedType.isEmpty) {
+      return Expanded(
+        child: Center(
+          child: Text(
+            'Không có crawler loại ${selectedChapterType.toUpperCase()}',
+          ),
+        ),
+      );
+    }
+
     if (searchResults.isEmpty) {
       return const Expanded(
         child: Center(child: Text('Nhập tên truyện để tìm kiếm')),
@@ -982,15 +1045,15 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 borderRadius: BorderRadius.circular(6),
                 child: cover.isNotEmpty
                     ? Image.network(
-                        cover,
-                        headers: _imageHeaders(storyUrl),
-                        width: 60,
-                        height: 85,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) {
-                          return _searchCoverPlaceholder();
-                        },
-                      )
+                  cover,
+                  headers: _imageHeaders(storyUrl),
+                  width: 60,
+                  height: 85,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) {
+                    return _searchCoverPlaceholder();
+                  },
+                )
                     : _searchCoverPlaceholder(),
               ),
               title: Text(
@@ -1126,22 +1189,49 @@ class _CrawlScreenState extends State<CrawlScreen> {
       floatingActionButton: data == null
           ? null
           : FloatingActionButton.extended(
-              onPressed: importing ? null : submit,
-              icon: importing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.cloud_download),
-              label: Text(
-                importing
-                    ? 'Đang import...'
-                    : 'Import (${selectedChapters.length})',
-              ),
-            ),
+        onPressed: importing ? null : submit,
+        icon: importing
+            ? const SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        )
+            : const Icon(Icons.cloud_download),
+        label: Text(
+          importing
+              ? 'Đang import...'
+              : 'Import (${selectedChapters.length})',
+        ),
+      ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment<String>(
+                    value: 'man',
+                    label: Text('MAN'),
+                  ),
+                  ButtonSegment<String>(
+                    value: 'wn',
+                    label: Text('WN'),
+                  ),
+                ],
+                selected: {selectedChapterType},
+                onSelectionChanged:
+                loadingWebsites || loading || searching || importing
+                    ? null
+                    : (selection) {
+                  if (selection.isNotEmpty) {
+                    _changeChapterType(selection.first);
+                  }
+                },
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
             child: DropdownButtonFormField<String>(
@@ -1155,24 +1245,26 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 ),
               ),
               hint: const Text('Chọn website'),
-              items: websites.map((website) {
+              items: websitesForSelectedType.map((website) {
+                final name = website['name']?.toString() ?? '';
+
                 return DropdownMenuItem<String>(
-                  value: website,
-                  child: Text(website),
+                  value: name,
+                  child: Text(name),
                 );
               }).toList(),
               onChanged: loadingWebsites || loading || importing
                   ? null
                   : (value) {
-                      setState(() {
-                        selectedWebsite = value;
-                        searchResults = [];
-                        data = null;
-                        _selectedStoryId = null;
-                        _createNewStory = true;
-                        chapterRangeController.clear();
-                      });
-                    },
+                setState(() {
+                  selectedWebsite = value;
+                  searchResults = [];
+                  data = null;
+                  _selectedStoryId = null;
+                  _createNewStory = true;
+                  chapterRangeController.clear();
+                });
+              },
             ),
           ),
           Padding(
@@ -1185,7 +1277,12 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.search),
-                  onPressed: searching || loadingWebsites || loading
+                  onPressed:
+                  searching ||
+                      loadingWebsites ||
+                      loading ||
+                      importing ||
+                      selectedWebsite == null
                       ? null
                       : searchStories,
                 ),
@@ -1194,7 +1291,11 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 ),
               ),
               onSubmitted: (_) {
-                if (!searching && !loadingWebsites && !loading) {
+                if (!searching &&
+                    !loadingWebsites &&
+                    !loading &&
+                    !importing &&
+                    selectedWebsite != null) {
                   searchStories();
                 }
               },
@@ -1247,7 +1348,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
               metadataInfo['provider']?.toString() ??
               metadataInfo['providerLabel']?.toString(),
         ) ??
-        MetadataProvider.mangaDex;
+            MetadataProvider.mangaDex;
     final providerLabel = provider.label;
 
     final title = metadataInfo['title']?.toString() ?? '';
@@ -1267,17 +1368,17 @@ class _CrawlScreenState extends State<CrawlScreen> {
     final genres = genresRaw is List
         ? genresRaw.whereType<String>().toList()
         : (genresRaw?.toString() ?? '')
-              .split(',')
-              .where((s) => s.isNotEmpty)
-              .toList();
+        .split(',')
+        .where((s) => s.isNotEmpty)
+        .toList();
     final metadataId =
         (data?['metadataId'] ??
-                metadataInfo['metadataId'] ??
-                metadataInfo['providerId'] ??
-                metadataInfo['mangaDexId'] ??
-                metadataInfo['id'])
+            metadataInfo['metadataId'] ??
+            metadataInfo['providerId'] ??
+            metadataInfo['mangaDexId'] ??
+            metadataInfo['id'])
             ?.toString() ??
-        '';
+            '';
     final allTitlesRaw = metadataInfo['allTitles'];
     final allTitlesByLocale = _parseAllTitlesByLocale(allTitlesRaw);
 
@@ -1497,7 +1598,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
                       final label = _localeLabel(locale);
                       return <Widget>[
                         ...titles.map(
-                          (t) => Padding(
+                              (t) => Padding(
                             padding: const EdgeInsets.only(left: 4, bottom: 2),
                             child: _buildMalMetadataRow(
                               icon: Icons.title,
@@ -1552,15 +1653,15 @@ class _CrawlScreenState extends State<CrawlScreen> {
                     borderRadius: BorderRadius.circular(8),
                     child: cover.isNotEmpty
                         ? Image.network(
-                            cover,
-                            headers: _imageHeaders(data?['url']),
-                            width: 90,
-                            height: 130,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) {
-                              return _storyCoverPlaceholder();
-                            },
-                          )
+                      cover,
+                      headers: _imageHeaders(data?['url']),
+                      width: 90,
+                      height: 130,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) {
+                        return _storyCoverPlaceholder();
+                      },
+                    )
                         : _storyCoverPlaceholder(),
                   ),
                   const SizedBox(width: 14),
@@ -1708,13 +1809,13 @@ class _CrawlScreenState extends State<CrawlScreen> {
     if (value is Map) {
       return value.entries
           .map((entry) {
-            final key = entry.key.toString().trim();
-            final content = _formatMalValue(entry.value);
+        final key = entry.key.toString().trim();
+        final content = _formatMalValue(entry.value);
 
-            if (key.isEmpty || content.isEmpty) return '';
+        if (key.isEmpty || content.isEmpty) return '';
 
-            return '$key: $content';
-          })
+        return '$key: $content';
+      })
           .where((item) => item.isNotEmpty)
           .join('\n');
     }
@@ -1765,8 +1866,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
     // TruyenGGVN dùng "Đang Cập Nhật" làm placeholder cho tác giả → bỏ qua.
     final showAuthors =
         authors != null &&
-        authors.isNotEmpty &&
-        authors.toLowerCase() != 'đang cập nhật';
+            authors.isNotEmpty &&
+            authors.toLowerCase() != 'đang cập nhật';
 
     // Các label vô nghĩa, bỏ hoàn toàn (Views, Likes, Follows, Status).
     final skippedLabels = {'Views', 'Likes', 'Follows', 'Status'};
@@ -1775,10 +1876,10 @@ class _CrawlScreenState extends State<CrawlScreen> {
     final remainingKeys = infoMap.keys
         .where(
           (k) =>
-              !skippedLabels.contains(k) &&
-              k != 'Genres' &&
-              !k.toLowerCase().contains('author'),
-        )
+      !skippedLabels.contains(k) &&
+          k != 'Genres' &&
+          !k.toLowerCase().contains('author'),
+    )
         .toList();
 
     if ((genres == null || genres.isEmpty) &&
@@ -1952,19 +2053,19 @@ class _CrawlScreenState extends State<CrawlScreen> {
             child: Center(
               child: isCrawled
                   ? const Icon(
-                      Icons.check_circle,
-                      color: Colors.green,
-                      size: 24,
-                    )
+                Icons.check_circle,
+                color: Colors.green,
+                size: 24,
+              )
                   : Checkbox(
-                      value: chapter['choosen'] == true,
-                      activeColor: Colors.blue,
-                      onChanged: importing
-                          ? null
-                          : (value) {
-                              toggle(chapter, value ?? false);
-                            },
-                    ),
+                value: chapter['choosen'] == true,
+                activeColor: Colors.blue,
+                onChanged: importing
+                    ? null
+                    : (value) {
+                  toggle(chapter, value ?? false);
+                },
+              ),
             ),
           ),
           title: Text(
@@ -1983,8 +2084,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
           onTap: isCrawled || importing
               ? null
               : () {
-                  toggle(chapter, chapter['choosen'] != true);
-                },
+            toggle(chapter, chapter['choosen'] != true);
+          },
         );
       }),
     );
@@ -2223,13 +2324,13 @@ class _AllTasksSheetContentState extends State<_AllTasksSheetContent> {
                 trailing: isDone
                     ? const Icon(Icons.check_circle, color: Colors.green)
                     : IconButton(
-                        icon: const Icon(
-                          Icons.stop_circle_outlined,
-                          color: Colors.red,
-                        ),
-                        tooltip: 'Hủy task',
-                        onPressed: () => _cancelTask(taskId),
-                      ),
+                  icon: const Icon(
+                    Icons.stop_circle_outlined,
+                    color: Colors.red,
+                  ),
+                  tooltip: 'Hủy task',
+                  onPressed: () => _cancelTask(taskId),
+                ),
               );
             },
           ),
@@ -2316,9 +2417,9 @@ class _MangaDexCachedImageState extends State<_MangaDexCachedImage> {
     final message = error.toString().toLowerCase();
     final isNetworkError =
         message.contains('socket') ||
-        message.contains('connection') ||
-        message.contains('reset') ||
-        message.contains('timeout');
+            message.contains('connection') ||
+            message.contains('reset') ||
+            message.contains('timeout');
     final isRateLimited =
         message.contains('429') || message.contains('too many requests');
 
@@ -2330,14 +2431,14 @@ class _MangaDexCachedImageState extends State<_MangaDexCachedImage> {
         _hostBlockedUntil[_host] = now.add(_rateLimitCooldown);
         debugPrint(
           '[MangaDexImage] HTTP 429: block host=$_host '
-          'for ${_rateLimitCooldown.inMinutes} minutes',
+              'for ${_rateLimitCooldown.inMinutes} minutes',
         );
       }
     } else if (isNetworkError && _retryCount < _maxRetries) {
       _retryCount++;
       debugPrint(
         '[MangaDexImage] Retry $_retryCount/$_maxRetries after network error: '
-        '${widget.imageUrl}; error=$error',
+            '${widget.imageUrl}; error=$error',
       );
       Future.delayed(Duration(seconds: _retryCount * 2), () {
         if (!mounted) return;
@@ -2351,8 +2452,8 @@ class _MangaDexCachedImageState extends State<_MangaDexCachedImage> {
         _urlFailedUntil[widget.imageUrl] = now.add(_networkErrorCooldown);
         debugPrint(
           '[MangaDexImage] Image failed; cooldown URL for '
-          '${_networkErrorCooldown.inMinutes} minutes: ${widget.imageUrl}; '
-          'error=$error',
+              '${_networkErrorCooldown.inMinutes} minutes: ${widget.imageUrl}; '
+              'error=$error',
         );
       }
     }
@@ -2471,7 +2572,7 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
     super.didUpdateWidget(oldWidget);
     debugPrint(
       '[CrawlScreen][_StoryCoverWidget] didUpdateWidget '
-      'old=${oldWidget.coverUrl} new=${widget.coverUrl}',
+          'old=${oldWidget.coverUrl} new=${widget.coverUrl}',
     );
     // Nếu coverUrl thay đổi (user chọn truyện khác), reset để load lại sau delay
     if (oldWidget.coverUrl != widget.coverUrl && _coverLoaded) {
@@ -2523,7 +2624,7 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
         httpHeaders: {
           'Referer': referer,
           'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
               'AppleWebKit/537.36 (KHTML, like Gecko) '
               'Chrome/146.0.0.0 Safari/537.36',
         },
@@ -2535,7 +2636,7 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
         errorWidget: (_, __, error) {
           debugPrint(
             '[CrawlScreen][_StoryCoverWidget] ERROR '
-            'url=$displayUrl error=$error',
+                'url=$displayUrl error=$error',
           );
           return _coverErrorPlaceholder(90, 130);
         },
@@ -2793,8 +2894,8 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
               style: TextStyle(
                 color: isDone
                     ? (message.contains('Hoàn thành')
-                          ? Colors.green
-                          : Colors.red)
+                    ? Colors.green
+                    : Colors.red)
                     : Colors.blue,
                 fontWeight: FontWeight.w500,
               ),
@@ -2808,20 +2909,20 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
                       onPressed: _canceling
                           ? null
                           : () async {
-                              setState(() {
-                                _canceling = true;
-                              });
+                        setState(() {
+                          _canceling = true;
+                        });
 
-                              try {
-                                await widget.onCancel();
-                              } finally {
-                                if (mounted) {
-                                  setState(() {
-                                    _canceling = false;
-                                  });
-                                }
-                              }
-                            },
+                        try {
+                          await widget.onCancel();
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _canceling = false;
+                            });
+                          }
+                        }
+                      },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.red,
                       ),

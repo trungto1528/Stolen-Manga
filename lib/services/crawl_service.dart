@@ -153,7 +153,7 @@ class CrawlService {
 
     print(
       '[Metadata][searchMetadata] title="$trimmed" '
-      'aliases=${alternativeTitles.length} url=$_baseUrl/metadata/search',
+          'aliases=${alternativeTitles.length} url=$_baseUrl/metadata/search',
     );
 
     final res = await http.post(
@@ -173,13 +173,13 @@ class CrawlService {
   }
 
   Future<Map<String, dynamic>> getMetadataDetail(
-    MetadataProvider provider,
-    String providerId,
-  ) async {
+      MetadataProvider provider,
+      String providerId,
+      ) async {
     final res = await http.get(
       Uri.parse(
         '$_baseUrl/metadata/detail/${provider.value}/'
-        '${Uri.encodeComponent(providerId)}',
+            '${Uri.encodeComponent(providerId)}',
       ),
     );
 
@@ -194,10 +194,10 @@ class CrawlService {
   }
 
   Future<Map<String, dynamic>> linkMetadata(
-    int storyId,
-    MetadataProvider provider,
-    String providerId,
-  ) async {
+      int storyId,
+      MetadataProvider provider,
+      String providerId,
+      ) async {
     final res = await http.post(
       Uri.parse('$_baseUrl/metadata/link'),
       headers: {'Content-Type': 'application/json'},
@@ -222,7 +222,7 @@ class CrawlService {
   // SUPPORTED WEBSITES
   // ============================================================
 
-  Future<List<String>> getSupportedWebsites() async {
+  Future<List<Map<String, dynamic>>> getSupportedWebsites() async {
     final res = await http.get(
       Uri.parse('$_baseUrl/websites'),
     );
@@ -236,13 +236,18 @@ class CrawlService {
       errorMessage: 'Danh sách website không hợp lệ',
     );
 
-    return decoded.map((item) {
-      if (item is Map) {
-        return item['name']?.toString() ?? '';
-      }
+    return decoded
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .where((website) {
+      final name = website['name']?.toString().trim() ?? '';
+      final chapterType =
+          website['chapterType']?.toString().trim().toLowerCase() ?? '';
 
-      return item.toString();
-    }).where((name) => name.isNotEmpty).toList();
+      return name.isNotEmpty &&
+          (chapterType == 'man' || chapterType == 'wn');
+    })
+        .toList();
   }
 
   // ============================================================
