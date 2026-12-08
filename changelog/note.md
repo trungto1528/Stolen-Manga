@@ -1,4 +1,5 @@
 # Changelog
 
-## CrawlScreen
-- Sửa tí giao diện để hỗ trợ người có IQ nhiệt độ phòng.
+## ReaderScreen
+- Thêm nút trở lên đầu trang.
+- Thêm khả năng chuyển đến trang tự chọn khi nhấn vào chip hiển thị số trang.

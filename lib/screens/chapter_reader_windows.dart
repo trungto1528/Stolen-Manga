@@ -43,5 +43,6 @@ class _ChapterReaderWindowsScreenState
     await loadReaderSettings();
     if (!mounted) return;
     await initData();
+    setupScrollListener();
   }
 }

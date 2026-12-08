@@ -43,5 +43,6 @@ class _ChapterReaderAndroidScreenState
     await loadReaderSettings();
     if (!mounted) return;
     await initData();
+    setupScrollListener();
   }
 }
