@@ -2587,7 +2587,11 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
         ),
         child: Text(
           block['data']?.toString() ?? '',
-          style: TextStyle(fontSize: 18 * effectiveZoom, height: 1.5),
+          style: TextStyle(
+            fontFamily: 'NotoSerif',
+            fontSize: 18 * effectiveZoom,
+            height: 1.5,
+          ),
         ),
       );
     }
@@ -2938,7 +2942,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
             mini: true,
             onPressed: _showScrollToTopButton ? scrollToTop : null,
             tooltip: 'Nhảy lên đầu',
-            backgroundColor: Colors.black87,
+            backgroundColor: const Color(0xFF211A16),
             foregroundColor: Colors.white,
             elevation: 4,
             child: const Icon(Icons.keyboard_arrow_up, size: 28),
@@ -2954,7 +2958,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
   Widget buildBottomNavigationBar() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: Colors.black87,
+      color: const Color(0xFF211A16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
