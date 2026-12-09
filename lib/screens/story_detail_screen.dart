@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:novel_app/config/api_config.dart';
 import 'package:novel_app/models/User.dart';
@@ -554,7 +555,8 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     final counts = {'man': 0, 'wn': 0};
     for (final chapter in chapters) {
       if (chapter is! Map) continue;
-      final chapterType = chapter['chapterType']?.toString().toLowerCase() ?? 'man';
+      final chapterType =
+          chapter['chapterType']?.toString().toLowerCase() ?? 'man';
       if (counts.containsKey(chapterType)) {
         counts[chapterType] = counts[chapterType]! + 1;
       } else {
@@ -569,7 +571,8 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     // Filter by chapterType first (man/wn)
     result = result.where((chapter) {
       if (chapter is! Map) return false;
-      final chapterType = chapter['chapterType']?.toString().toLowerCase() ?? 'man';
+      final chapterType =
+          chapter['chapterType']?.toString().toLowerCase() ?? 'man';
       return chapterType == _selectedChapterType;
     }).toList();
     if (_selectedChapterSource != null) {
@@ -824,6 +827,35 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     );
   }
 
+  Future<void> _copyMetadataUrl(String url, String providerLabel) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+            content: Text(
+              'Đã sao chép link ${providerLabel.isNotEmpty ? providerLabel : 'truyện'}',
+            ),
+          ),
+        );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Không thể sao chép link.'),
+          ),
+        );
+    }
+  }
+
   Widget _buildInformation() {
     final information = story['information'] is List
         ? story['information'] as List
@@ -849,11 +881,8 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
       if (japaneseTitle.isNotEmpty) MapEntry('Japanese Title', japaneseTitle),
     ];
 
-    final infoList = story['information'] is List
-        ? story['information'] as List
-        : <dynamic>[];
     MetadataProvider? detectedProvider;
-    for (final item in infoList) {
+    for (final item in information) {
       if (item is! Map) continue;
       final label = item['label']?.toString() ?? '';
       final value = item['value']?.toString() ?? '';
@@ -871,14 +900,14 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
         try {
           final decoded = jsonDecode(value);
           if (decoded is Map) {
-            decoded.forEach((k, v) {
-              final locale = k.toString();
-              final val = v.toString();
-              if (val.isNotEmpty &&
+            decoded.forEach((key, titleValue) {
+              final locale = key.toString();
+              final title = titleValue.toString();
+              if (title.isNotEmpty &&
                   locale != 'vi' &&
                   locale != 'en' &&
                   locale != 'ja') {
-                altNameEntries.add(MapEntry('Tên ($locale)', val));
+                altNameEntries.add(MapEntry('Tên ($locale)', title));
               }
             });
           }
@@ -899,215 +928,231 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     final providerLabel =
         detectedProvider?.label ?? (source.isNotEmpty ? source : '');
     final providerColor = detectedProvider?.badgeColor ?? Colors.blue;
-    final isMetadataProvider = providerLabel.isNotEmpty || malId.isNotEmpty;
+    final colorScheme = Theme.of(context).colorScheme;
+    final hasProviderMetadata = providerLabel.isNotEmpty || malId.isNotEmpty;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       child: Card(
         clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (isMetadataProvider)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: providerColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        providerLabel,
-                        style: TextStyle(
-                          color: providerColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  if (source.isNotEmpty && false)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'Nguồn: $source',
-                        style: TextStyle(
-                          color: Colors.grey[700],
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  const Spacer(),
-                  if (score.isNotEmpty)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.star, color: Colors.amber, size: 17),
-                        const SizedBox(width: 3),
-                        Text(
-                          score,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-              if (authors.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                _buildMalMetadataRow(
-                  icon: Icons.person_outline,
-                  label: 'Authors',
-                  value: authors,
-                ),
-              ],
-              if (type.isNotEmpty || status.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (type.isNotEmpty)
-                      _buildMalBadge(icon: Icons.category_outlined, text: type),
-                    if (status.isNotEmpty)
-                      _buildMalBadge(
-                        icon: Icons.check_circle_outline,
-                        text: status,
-                        color: status.toLowerCase() == 'finished'
-                            ? Colors.green
-                            : null,
-                      ),
-                  ],
-                ),
-              ],
-              if (genres.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                _buildMalSectionTitle(
-                  icon: Icons.local_offer_outlined,
-                  title: 'Genres',
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  children: genres.map((genre) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        genre,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSecondaryContainer,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-              if (malId.isNotEmpty ||
-                  malUrl.isNotEmpty ||
-                  source.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    if (malId.isNotEmpty)
-                      Flexible(
-                        child: Text(
-                          '${providerLabel.isNotEmpty ? providerLabel : 'ID'}: $malId',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[600],
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    const Spacer(),
-                    if (malUrl.isNotEmpty)
-                      Flexible(
-                        child: TextButton.icon(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('${providerLabel} URL: $malUrl'),
+        child: ExpansionTile(
+          initiallyExpanded: false,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          title: const Text(
+            'Thông tin truyện',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          leading: const Icon(Icons.info_outline_rounded),
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Nguồn dữ liệu và điểm đánh giá luôn nằm trên cùng một hàng.
+                if (hasProviderMetadata || score.isNotEmpty)
+                  Row(
+                    children: [
+                      if (hasProviderMetadata)
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: providerColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              providerLabel.isNotEmpty
+                                  ? providerLabel
+                                  : 'Thông tin nguồn',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: providerColor,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                               ),
-                            );
-                          },
-                          icon: const Icon(Icons.link, size: 15),
-                          label: Text(
-                            providerLabel.isNotEmpty ? providerLabel : 'Mã',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
+                            ),
                           ),
                         ),
-                      ),
-                    if (source.isNotEmpty && malId.isEmpty)
-                      Flexible(
-                        child: Text(
-                          'Nguồn: $source',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[600],
+                      const Spacer(),
+                      if (score.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                          overflow: TextOverflow.ellipsis,
+                          decoration: BoxDecoration(
+                            color: Colors.amber.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                color: Colors.amber,
+                                size: 17,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                score,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
-              if (altNameEntries.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                ExpansionTile(
-                  title: const Text(
-                    'Các tên khác',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                    ],
                   ),
-                  leading: const Icon(Icons.title, size: 18),
-                  initiallyExpanded: false,
-                  children: [
-                    for (final entry in altNameEntries)
-                      Padding(
+                if (authors.isNotEmpty) ...[
+                  if (hasProviderMetadata || score.isNotEmpty)
+                    const SizedBox(height: 16),
+                  _buildMalMetadataRow(
+                    icon: Icons.person_outline_rounded,
+                    label: 'Tác giả',
+                    value: authors,
+                  ),
+                ],
+                if (type.isNotEmpty || status.isNotEmpty) ...[
+                  if (authors.isNotEmpty ||
+                      hasProviderMetadata ||
+                      score.isNotEmpty)
+                    const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (type.isNotEmpty)
+                        _buildMalBadge(
+                          icon: Icons.category_outlined,
+                          text: type,
+                          color: colorScheme.primary,
+                        ),
+                      if (status.isNotEmpty)
+                        _buildMalBadge(
+                          icon: Icons.check_circle_outline_rounded,
+                          text: status,
+                          color: status.toLowerCase() == 'finished'
+                              ? Colors.green
+                              : colorScheme.secondary,
+                        ),
+                    ],
+                  ),
+                ],
+                if (genres.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  _buildMalSectionTitle(
+                    icon: Icons.local_offer_outlined,
+                    title: 'Thể loại',
+                  ),
+                  const SizedBox(height: 9),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: genres.map((genre) {
+                      return Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                          horizontal: 10,
                           vertical: 6,
                         ),
-                        child: _buildMalMetadataRow(
-                          icon: Icons.title,
-                          label: entry.key,
-                          value: entry.value,
+                        decoration: BoxDecoration(
+                          color: colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(20),
                         ),
+                        child: Text(
+                          genre,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSecondaryContainer,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                if (malId.isNotEmpty ||
+                    source.isNotEmpty ||
+                    malUrl.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  Divider(height: 1, color: colorScheme.outlineVariant),
+                  const SizedBox(height: 14),
+                  _buildMalSectionTitle(
+                    icon: Icons.link_rounded,
+                    title: 'Thông tin nguồn',
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (malId.isNotEmpty)
+                        _buildMalBadge(
+                          icon: Icons.tag_rounded,
+                          text: 'ID ${providerLabel.isNotEmpty ? providerLabel : 'nguồn'}: $malId',
+                          color: providerColor,
+                        ),
+                      if (malUrl.isNotEmpty)
+                        FilledButton.tonalIcon(
+                          onPressed: () => _copyMetadataUrl(
+                            malUrl,
+                            providerLabel,
+                          ),
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          label: const Text('Sao chép link'),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (altNameEntries.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  Divider(height: 1, color: colorScheme.outlineVariant),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(top: 8),
+                    leading: const Icon(Icons.title_rounded, size: 20),
+                    title: const Text(
+                      'Các tên khác',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
-                  ],
-                ),
+                    ),
+                    children: [
+                      for (var index = 0;
+                      index < altNameEntries.length;
+                      index++) ...[
+                        if (index > 0)
+                          Divider(
+                            height: 16,
+                            color: colorScheme.outlineVariant,
+                          ),
+                        _buildMalMetadataRow(
+                          icon: Icons.translate_rounded,
+                          label: altNameEntries[index].key,
+                          value: altNameEntries[index].value,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1237,20 +1282,24 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
         curve: Curves.easeInOut,
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
         decoration: BoxDecoration(
-          color: isSelected ? colorScheme.primary : colorScheme.surfaceContainerHighest,
+          color: isSelected
+              ? colorScheme.primary
+              : colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected ? colorScheme.primary : colorScheme.outlineVariant,
+            color: isSelected
+                ? colorScheme.primary
+                : colorScheme.outlineVariant,
             width: isSelected ? 2 : 1.5,
           ),
           boxShadow: isSelected
               ? [
-                  BoxShadow(
-                    color: colorScheme.primary.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
+            BoxShadow(
+              color: colorScheme.primary.withValues(alpha: 0.3),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ]
               : null,
         ),
         child: Center(
@@ -1259,7 +1308,9 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+              color: isSelected
+                  ? colorScheme.onPrimary
+                  : colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -1290,11 +1341,17 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
           child: Row(
             children: [
               Expanded(
-                child: _buildChapterTypeTab('man', 'Man/ (${chapterTypeCounts['man'] ?? 0})'),
+                child: _buildChapterTypeTab(
+                  'man',
+                  'Man/ (${chapterTypeCounts['man'] ?? 0})',
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _buildChapterTypeTab('wn', 'Wn (${chapterTypeCounts['wn'] ?? 0})'),
+                child: _buildChapterTypeTab(
+                  'wn',
+                  'Wn (${chapterTypeCounts['wn'] ?? 0})',
+                ),
               ),
             ],
           ),
@@ -1430,9 +1487,18 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                         ),
                         prefixIcon: isSearchActive
                             ? null
-                            : Icon(Icons.search, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                            : Icon(
+                          Icons.search,
+                          size: 20,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                      style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                       onChanged: (value) {
                         _searchDebounce?.cancel();
                         _searchDebounce = Timer(
@@ -1533,10 +1599,14 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: Theme.of(context).shadowColor.withValues(alpha: 0.05),
+                        color: Theme.of(
+                          context,
+                        ).shadowColor.withValues(alpha: 0.05),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -1549,13 +1619,17 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     ),
                     leading: Icon(
                       isRead ? Icons.check_circle : Icons.menu_book_rounded,
-                      color: isRead ? Colors.green : Theme.of(context).colorScheme.primary,
+                      color: isRead
+                          ? Colors.green
+                          : Theme.of(context).colorScheme.primary,
                     ),
                     title: Text(
                       chapter['title']?.toString() ?? 'Không có tiêu đề',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        color: isRead ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.onSurface,
+                        color: isRead
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                            : Theme.of(context).colorScheme.onSurface,
                         decoration: isRead ? TextDecoration.lineThrough : null,
                       ),
                       maxLines: 1,
@@ -1580,14 +1654,20 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                                 Icon(
                                   Icons.comment_outlined,
                                   size: 16,
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  commentCount > 99 ? '99+' : commentCount.toString(),
+                                  commentCount > 99
+                                      ? '99+'
+                                      : commentCount.toString(),
                                   style: TextStyle(
                                     fontSize: 13,
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -1597,7 +1677,9 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                         Icon(
                           isRead ? Icons.done : Icons.arrow_forward_ios_rounded,
                           size: 16,
-                          color: isRead ? Colors.green : Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: isRead
+                              ? Colors.green
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ],
                     ),
