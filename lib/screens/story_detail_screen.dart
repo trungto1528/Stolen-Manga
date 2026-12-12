@@ -1591,6 +1591,9 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     ? _chapterCommentCounts[(chapterId as num).toInt()] ?? 0
                     : 0;
 
+                final author = chapter['author']?.toString() ?? '';
+                final hasMultipleVersions = chapterList.length > 1;
+
                 return Container(
                   margin: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -1635,12 +1638,51 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: Text(
-                      'Source: ${source.isEmpty ? 'Không rõ' : source}${commentCount > 0 ? ' · $commentCount bình luận' : ''}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Source: ${source.isEmpty ? 'Không rõ' : source}${commentCount > 0 ? ' · $commentCount bình luận' : ''}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (author.isNotEmpty)
+                          Text(
+                            'Nhóm: $author',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        if (hasMultipleVersions)
+                          Container(
+                            margin: const EdgeInsets.only(top: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .primaryContainer,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'Đã có ${chapterList.length} phiên bản',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onPrimaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,

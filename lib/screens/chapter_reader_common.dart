@@ -534,6 +534,11 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
     return int.tryParse(value?.toString() ?? '');
   }
 
+  double _getChapterNumber(dynamic item) {
+    if (item is! Map) return 0;
+    return parseChapterNumber(item['chapterNumber']);
+  }
+
   String _resolveChapterType(int id, Map<String, dynamic> chapterData) {
     for (final item in _allChapters) {
       if (chapterIdOf(item) == id && item is Map) {
@@ -1639,10 +1644,27 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       prevId = null;
       return;
     }
-    prevId = index > 0 ? chapterIdOf(chapters[index - 1]) : null;
-    nextId = index < chapters.length - 1
-        ? chapterIdOf(chapters[index + 1])
-        : null;
+    final currentNumber = _getChapterNumber(chapters[index]);
+
+    // Find previous chapter with different chapter number
+    int? prevChapterId;
+    for (int i = index - 1; i >= 0; i--) {
+      if (_getChapterNumber(chapters[i]) != currentNumber) {
+        prevChapterId = chapterIdOf(chapters[i]);
+        break;
+      }
+    }
+    prevId = prevChapterId;
+
+    // Find next chapter with different chapter number
+    int? nextChapterId;
+    for (int i = index + 1; i < chapters.length; i++) {
+      if (_getChapterNumber(chapters[i]) != currentNumber) {
+        nextChapterId = chapterIdOf(chapters[i]);
+        break;
+      }
+    }
+    nextId = nextChapterId;
   }
 
   Future<void> saveLastRead(int chapterId) async {

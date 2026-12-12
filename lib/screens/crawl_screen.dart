@@ -2145,58 +2145,230 @@ class _CrawlScreenState extends State<CrawlScreen> {
       );
     }
 
+    // Group chapters by chapter number (extracted from title or order)
+    // For versions with same chapter number, use the first one as primary
+    final groupedChapters = <String, List<Map>>{};
+    for (int i = 0; i < chapterList.length; i++) {
+      final chapter = chapterList[i] as Map;
+      final order = i + 1;
+      String key = _extractChapterKey(chapter);
+      if (key.isEmpty) {
+        key = 'ch_$order';
+      }
+      groupedChapters.putIfAbsent(key, () => []).add({
+        ...chapter,
+        '_order': order,
+        '_index': i,
+      });
+    }
+
+    final sortedKeys = groupedChapters.keys.toList()
+      ..sort((a, b) {
+        final aOrder = groupedChapters[a]!.first['_order'] as int;
+        final bOrder = groupedChapters[b]!.first['_order'] as int;
+        return aOrder.compareTo(bOrder);
+      });
+
     return Column(
-      children: List.generate(chapterList.length, (index) {
-        final chapterOrder = index + 1;
-        final chapter = chapterList[index] as Map;
+      children: sortedKeys.map((key) {
+        final versions = groupedChapters[key]!;
+        final primary = versions.first;
+        final isCrawled = _isCrawled(primary);
+        final hasMultipleVersions = versions.length > 1;
 
-        final title = chapter['title']?.toString() ?? '';
-        final isCrawled = _isCrawled(chapter);
+        if (!hasMultipleVersions) {
+          // Single version - show as normal list tile
+          return _buildChapterTile(primary, isCrawled);
+        }
 
-        return ListTile(
-          dense: true,
-          leading: SizedBox(
-            width: 40,
-            height: 48,
-            child: Center(
-              child: isCrawled
-                  ? const Icon(
-                Icons.check_circle,
-                color: Colors.green,
-                size: 24,
-              )
-                  : Checkbox(
-                value: chapter['choosen'] == true,
-                activeColor: Colors.blue,
-                onChanged: importing
-                    ? null
-                    : (value) {
-                  toggle(chapter, value ?? false);
-                },
+        // Multiple versions - show as ExpansionTile
+        return Theme(
+          data: Theme.of(context).copyWith(
+            dividerColor: Colors.transparent,
+          ),
+          child: ExpansionTile(
+            initiallyExpanded: false,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            leading: SizedBox(
+              width: 40,
+              height: 48,
+              child: Center(
+                child: isCrawled
+                    ? const Icon(Icons.check_circle, color: Colors.green, size: 24)
+                    : Checkbox(
+                        value: versions.any((v) => v['choosen'] == true),
+                        activeColor: Colors.blue,
+                        onChanged: importing
+                            ? null
+                            : (value) {
+                                final newVal = value ?? false;
+                                for (final v in versions) {
+                                  toggle(v, newVal);
+                                }
+                              },
+                      ),
               ),
             ),
-          ),
-          title: Text(
-            '$chapterOrder. $title',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: isCrawled ? Colors.grey[600] : null),
-          ),
-          subtitle: Text(
-            isCrawled ? 'Đã crawl' : 'Thứ tự $chapterOrder',
-            style: TextStyle(
-              color: isCrawled ? Colors.green : Colors.grey[600],
-              fontSize: 12,
+            title: Text(
+              'Ch. ${_getDisplayChapterNumber(primary)}. ${primary['title']?.toString() ?? ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: isCrawled ? Colors.grey[600] : null,
+                fontWeight: FontWeight.w500,
+              ),
             ),
+            subtitle: Text(
+              isCrawled
+                  ? 'Đã crawl'
+                  : 'Ch. ${_getDisplayChapterNumber(primary)}  •  ${versions.length} phiên bản',
+              style: TextStyle(
+                color: isCrawled ? Colors.green : Colors.grey[600],
+                fontSize: 12,
+              ),
+            ),
+            children: [
+              ...versions.map((version) {
+                final vOrder = _getDisplayChapterNumber(version);
+                final vCrawled = _isCrawled(version);
+                return _buildVersionTile(version, vOrder, vCrawled);
+              }),
+            ],
           ),
-          onTap: isCrawled || importing
-              ? null
-              : () {
-            toggle(chapter, chapter['choosen'] != true);
-          },
         );
-      }),
+      }).toList(),
     );
+  }
+
+  Widget _buildChapterTile(Map chapter, bool isCrawled) {
+    return ListTile(
+      dense: true,
+      leading: SizedBox(
+        width: 40,
+        height: 48,
+        child: Center(
+          child: isCrawled
+              ? const Icon(Icons.check_circle, color: Colors.green, size: 24)
+              : Checkbox(
+                  value: chapter['choosen'] == true,
+                  activeColor: Colors.blue,
+                  onChanged: importing
+                      ? null
+                      : (value) {
+                          toggle(chapter, value ?? false);
+                        },
+                ),
+        ),
+      ),
+      title: Text(
+        'Ch. ${_getDisplayChapterNumber(chapter)}. ${chapter['title']?.toString() ?? ''}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: isCrawled ? Colors.grey[600] : null),
+      ),
+      subtitle: Text(
+        isCrawled ? 'Đã crawl' : 'Ch. ${_getDisplayChapterNumber(chapter)}',
+        style: TextStyle(
+          color: isCrawled ? Colors.green : Colors.grey[600],
+          fontSize: 12,
+        ),
+      ),
+      onTap: isCrawled || importing
+          ? null
+          : () {
+              toggle(chapter, chapter['choosen'] != true);
+            },
+    );
+  }
+
+  Widget _buildVersionTile(Map version, String order, bool isCrawled) {
+    final author = version['author']?.toString() ?? '';
+    final title = version['title']?.toString() ?? '';
+
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.only(left: 72, right: 16, top: 4, bottom: 4),
+      leading: SizedBox(
+        width: 40,
+        height: 48,
+        child: Center(
+          child: isCrawled
+              ? const Icon(Icons.check_circle, color: Colors.green, size: 20)
+              : Checkbox(
+                  value: version['choosen'] == true,
+                  activeColor: Colors.blue,
+                  onChanged: importing
+                      ? null
+                      : (value) {
+                          toggle(version, value ?? false);
+                        },
+                ),
+        ),
+      ),
+      title: Text(
+        'Ch. $order. $title',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: isCrawled ? Colors.grey[600] : null,
+          fontSize: 14,
+        ),
+      ),
+      subtitle: author.isNotEmpty
+          ? Text(
+              'Nhóm: $author',
+              style: TextStyle(
+                color: Colors.grey[600],
+                fontSize: 11,
+                fontStyle: FontStyle.italic,
+              ),
+            )
+          : null,
+      onTap: isCrawled || importing
+          ? null
+          : () {
+              toggle(version, version['choosen'] != true);
+            },
+    );
+  }
+
+  String _extractChapterKey(Map chapter) {
+    final title = chapter['title']?.toString() ?? '';
+    // Check both camelCase and snake_case field names, handle both String and num
+    final chapterNumberRaw = chapter['chapterNumber'] ?? chapter['chapter_number'];
+    String chapterNumber = '';
+    if (chapterNumberRaw != null) {
+      chapterNumber = chapterNumberRaw.toString();
+    }
+
+    // Try to extract chapter number from title or chapterNumber field
+    if (chapterNumber.isNotEmpty && chapterNumber != 'null') {
+      return 'ch_$chapterNumber';
+    }
+
+    // Try to extract from title like "Ch. 52", "Chapter 52", "Ch. 11.5"
+    final regExp = RegExp(r'(?:Ch\.?|Chapter|Chap)\.?\s*(\d+(?:\.\d+)?)', caseSensitive: false);
+    final match = regExp.firstMatch(title);
+    if (match != null) {
+      return 'ch_${match.group(1)}';
+    }
+
+    return '';
+  }
+
+  String _getDisplayChapterNumber(Map chapter) {
+    final chapterNumberRaw = chapter['chapterNumber'] ?? chapter['chapter_number'];
+    if (chapterNumberRaw != null) {
+      return chapterNumberRaw.toString();
+    }
+    // Fallback to extracting from title
+    final title = chapter['title']?.toString() ?? '';
+    final regExp = RegExp(r'(?:Ch\.?|Chapter|Chap)\.?\s*(\d+(?:\.\d+)?)', caseSensitive: false);
+    final match = regExp.firstMatch(title);
+    if (match != null) {
+      return match.group(1)!;
+    }
+    return chapter['_order']?.toString() ?? '';
   }
 }
 
