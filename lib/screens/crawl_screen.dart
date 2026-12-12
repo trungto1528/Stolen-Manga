@@ -30,6 +30,14 @@ class _CrawlScreenState extends State<CrawlScreen> {
   String selectedChapterType = 'man';
   String? selectedWebsite;
 
+  // Search pagination state
+  String? _searchCursor;
+  int _searchCurrentPage = 1;
+  int _searchTotalPages = 1;
+  int _searchTotalResults = 0;
+  bool _searchHasNextPage = false;
+  bool _searchLoadingMore = false;
+
   List<Map<String, dynamic>> get websitesForSelectedType {
     return websites.where((website) {
       return website['chapterType']?.toString().toLowerCase() ==
@@ -420,15 +428,34 @@ class _CrawlScreenState extends State<CrawlScreen> {
       _selectedStoryId = null;
       _createNewStory = true;
       chapterRangeController.clear();
+      // Reset pagination state
+      _searchCursor = null;
+      _searchCurrentPage = 1;
+      _searchTotalPages = 1;
+      _searchTotalResults = 0;
+      _searchHasNextPage = false;
     });
 
     try {
-      final results = await crawlService.searchStories(website, keyword);
+      final response = await crawlService.searchStoriesPage(
+        website,
+        keyword,
+        limit: 20,
+      );
 
       if (!mounted) return;
 
+      final results = (response['results'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
       setState(() {
         searchResults = results;
+        _searchCursor = response['nextCursor']?.toString();
+        _searchCurrentPage = response['currentPage'] as int? ?? 1;
+        _searchTotalPages = response['totalPages'] as int? ?? 1;
+        _searchTotalResults = response['totalResults'] as int? ?? 0;
+        _searchHasNextPage = response['hasNextPage'] as bool? ?? false;
       });
     } catch (e) {
       if (!mounted) return;
@@ -439,6 +466,52 @@ class _CrawlScreenState extends State<CrawlScreen> {
           searching = false;
         });
       }
+    }
+  }
+
+  Future<void> loadMoreSearchResults() async {
+    final keyword = searchController.text.trim();
+    final website = selectedWebsite;
+
+    if (website == null || website.isEmpty) return;
+    if (keyword.isEmpty) return;
+    if (_searchLoadingMore) return;
+    if (!_searchHasNextPage) return;
+    if (_searchCursor == null || _searchCursor!.isEmpty) return;
+
+    setState(() {
+      _searchLoadingMore = true;
+    });
+
+    try {
+      final response = await crawlService.searchStoriesPage(
+        website,
+        keyword,
+        limit: 20,
+        cursor: _searchCursor,
+      );
+
+      if (!mounted) return;
+
+      final newResults = (response['results'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+      setState(() {
+        searchResults.addAll(newResults);
+        _searchCursor = response['nextCursor']?.toString();
+        _searchCurrentPage = response['currentPage'] as int? ?? _searchCurrentPage + 1;
+        _searchTotalPages = response['totalPages'] as int? ?? _searchTotalPages;
+        _searchTotalResults = response['totalResults'] as int? ?? _searchTotalResults;
+        _searchHasNextPage = response['hasNextPage'] as bool? ?? false;
+        _searchLoadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searchLoadingMore = false;
+      });
+      _showSnackBar('Lỗi tải thêm kết quả: $e');
     }
   }
 
@@ -1026,51 +1099,86 @@ class _CrawlScreenState extends State<CrawlScreen> {
     }
 
     return Expanded(
-      child: ListView.separated(
-        padding: const EdgeInsets.all(12),
-        itemCount: searchResults.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
-        itemBuilder: (context, index) {
-          final result = searchResults[index];
-
-          final title = result['title']?.toString() ?? '';
-          final cover = result['cover']?.toString() ?? '';
-          final storyUrl = _getResultUrl(result);
-
-          return Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(8),
-              leading: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: cover.isNotEmpty
-                    ? Image.network(
-                  cover,
-                  headers: _imageHeaders(storyUrl),
-                  width: 60,
-                  height: 85,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) {
-                    return _searchCoverPlaceholder();
-                  },
-                )
-                    : _searchCoverPlaceholder(),
+      child: Column(
+        children: [
+          if (_searchTotalResults > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Trang $_searchCurrentPage/$_searchTotalPages  •  $_searchTotalResults kết quả',
+                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  ),
+                  if (_searchHasNextPage)
+                    TextButton.icon(
+                      onPressed: _searchLoadingMore ? null : loadMoreSearchResults,
+                      icon: _searchLoadingMore
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.keyboard_arrow_down, size: 18),
+                      label: Text(_searchLoadingMore ? 'Đang tải...' : 'Tải thêm'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      ),
+                    ),
+                ],
               ),
-              title: Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(selectedWebsite ?? 'Chưa chọn website'),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: loading ? null : () => selectSearchResult(result),
             ),
-          );
-        },
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: searchResults.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final result = searchResults[index];
+
+                final title = result['title']?.toString() ?? '';
+                final cover = result['cover']?.toString() ?? '';
+                final storyUrl = _getResultUrl(result);
+
+                return Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.all(8),
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: cover.isNotEmpty
+                          ? Image.network(
+                        cover,
+                        headers: _imageHeaders(storyUrl),
+                        width: 60,
+                        height: 85,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) {
+                          return _searchCoverPlaceholder();
+                        },
+                      )
+                          : _searchCoverPlaceholder(),
+                    ),
+                    title: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(selectedWebsite ?? 'Chưa chọn website'),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: loading ? null : () => selectSearchResult(result),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

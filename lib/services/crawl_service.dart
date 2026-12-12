@@ -413,6 +413,35 @@ class CrawlService {
     throw _httpError('Search failed', res);
   }
 
+  Future<Map<String, dynamic>> searchStoriesPage(
+      String website,
+      String keyword, {
+        int limit = 10,
+        String? cursor,
+      }) async {
+    final uri = Uri.parse(
+      '$_baseUrl/search/page',
+    ).replace(
+      queryParameters: {
+        'website': website,
+        'keyword': keyword.trim(),
+        'limit': limit.toString(),
+        if (cursor != null) 'cursor': cursor,
+      },
+    );
+
+    final res = await http.get(uri);
+
+    if (res.statusCode == 200) {
+      return _decodeMap(
+        res.body,
+        errorMessage: 'Dữ liệu tìm kiếm có phân trang không hợp lệ',
+      );
+    }
+
+    throw _httpError('Search page failed', res);
+  }
+
   // ============================================================
   // IMPORT STORY
   // ============================================================
