@@ -1565,6 +1565,15 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
           final chapterNumber = entry.key;
           final chapterList = entry.value;
 
+          final chaptersBySource = <String, List<Map>>{};
+          for (final chapter in chapterList) {
+            if (chapter is! Map) continue;
+            final sourceName = chapter['createdBy']?.toString().trim() ?? '';
+            final sourceKey = sourceName.isEmpty ? 'Không rõ' : sourceName;
+            chaptersBySource.putIfAbsent(sourceKey, () => <Map>[]);
+            chaptersBySource[sourceKey]!.add(Map.from(chapter));
+          }
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1579,25 +1588,18 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                   ),
                 ),
               ),
-              ...chapterList.map((chapter) {
-                if (chapter is! Map) {
-                  return const SizedBox.shrink();
-                }
-
-                final source = chapter['createdBy']?.toString() ?? '';
-                final isRead = chapter['isRead'] == true;
-                final chapterId = chapter['id'];
-                final commentCount = chapterId != null
-                    ? _chapterCommentCounts[(chapterId as num).toInt()] ?? 0
-                    : 0;
-
-                final author = chapter['author']?.toString() ?? '';
-                final hasMultipleVersions = chapterList.length > 1;
+              ...chaptersBySource.entries.map((sourceEntry) {
+                final sourceName = sourceEntry.key;
+                final sourceChapters = sourceEntry.value;
+                final authorNames = sourceChapters
+                    .map((chapter) => chapter['author']?.toString().trim() ?? '')
+                    .where((author) => author.isNotEmpty)
+                    .toSet();
 
                 return Container(
                   margin: const EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 4,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
@@ -1607,125 +1609,184 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Theme.of(
-                          context,
-                        ).shadowColor.withValues(alpha: 0.05),
+                        color: Theme.of(context)
+                            .shadowColor
+                            .withValues(alpha: 0.05),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
                     ],
                   ),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    leading: Icon(
-                      isRead ? Icons.check_circle : Icons.menu_book_rounded,
-                      color: isRead
-                          ? Colors.green
-                          : Theme.of(context).colorScheme.primary,
-                    ),
-                    title: Text(
-                      chapter['title']?.toString() ?? 'Không có tiêu đề',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: isRead
-                            ? Theme.of(context).colorScheme.onSurfaceVariant
-                            : Theme.of(context).colorScheme.onSurface,
-                        decoration: isRead ? TextDecoration.lineThrough : null,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Source: ${source.isEmpty ? 'Không rõ' : source}${commentCount > 0 ? ' · $commentCount bình luận' : ''}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        if (author.isNotEmpty)
-                          Text(
-                            'Nhóm: $author',
-                            style: TextStyle(
-                              fontSize: 12,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.source_outlined,
+                              size: 17,
                               color: Theme.of(context).colorScheme.primary,
-                              fontWeight: FontWeight.w500,
                             ),
-                          ),
-                        if (hasMultipleVersions)
-                          Container(
-                            margin: const EdgeInsets.only(top: 4),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                sourceName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .primaryContainer,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'Đã có ${chapterList.length} phiên bản',
+                            const SizedBox(width: 8),
+                            Text(
+                              '${sourceChapters.length} bản'
+                                  '${authorNames.isNotEmpty ? ' · ${authorNames.length} nhóm dịch' : ''}',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Theme.of(context)
                                     .colorScheme
-                                    .onPrimaryContainer,
-                                fontWeight: FontWeight.w600,
+                                    .onSurfaceVariant,
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (commentCount > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.comment_outlined,
-                                  size: 16,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  commentCount > 99
-                                      ? '99+'
-                                      : commentCount.toString(),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        Icon(
-                          isRead ? Icons.done : Icons.arrow_forward_ios_rounded,
-                          size: 16,
-                          color: isRead
-                              ? Colors.green
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ],
                         ),
-                      ],
-                    ),
-                    onTap: () => _openChapter(chapter),
+                      ),
+                      Divider(
+                        height: 1,
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                      ...sourceChapters.asMap().entries.map((chapterEntry) {
+                        final chapter = chapterEntry.value;
+                        final isRead = chapter['isRead'] == true;
+                        final chapterId = chapter['id'];
+                        final commentCount = chapterId != null
+                            ? _chapterCommentCounts[(chapterId as num).toInt()] ?? 0
+                            : 0;
+                        final author = chapter['author']?.toString().trim() ?? '';
+
+                        return Column(
+                          children: [
+                            if (chapterEntry.key > 0)
+                              Divider(
+                                height: 1,
+                                indent: 14,
+                                endIndent: 14,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant,
+                              ),
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 2,
+                              ),
+                              leading: Icon(
+                                isRead
+                                    ? Icons.check_circle
+                                    : Icons.menu_book_rounded,
+                                color: isRead
+                                    ? Colors.green
+                                    : Theme.of(context).colorScheme.primary,
+                              ),
+                              title: Text(
+                                chapter['title']?.toString() ??
+                                    'Không có tiêu đề',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: isRead
+                                      ? Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant
+                                      : Theme.of(context).colorScheme.onSurface,
+                                  decoration: isRead
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (author.isNotEmpty)
+                                    Text(
+                                      'Nhóm dịch: $author',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  if (commentCount > 0)
+                                    Text(
+                                      '$commentCount bình luận',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (commentCount > 0)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.comment_outlined,
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            commentCount > 99
+                                                ? '99+'
+                                                : commentCount.toString(),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  Icon(
+                                    isRead
+                                        ? Icons.done
+                                        : Icons.arrow_forward_ios_rounded,
+                                    size: 16,
+                                    color: isRead
+                                        ? Colors.green
+                                        : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
+                              onTap: () => _openChapter(chapter),
+                            ),
+                          ],
+                        );
+                      }),
+                    ],
                   ),
                 );
               }),
