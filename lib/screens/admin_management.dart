@@ -37,7 +37,7 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
     _loadUpdateTasks();
     _taskRefreshTimer = Timer.periodic(
       const Duration(seconds: 3),
-      (_) => _refreshRunningTasks(),
+          (_) => _refreshRunningTasks(),
     );
   }
 
@@ -84,9 +84,9 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
       final rawChapters = data?['chapters'];
       final chapters = rawChapters is List
           ? rawChapters
-                .whereType<Map>()
-                .map((chapter) => Map<String, dynamic>.from(chapter))
-                .toList()
+          .whereType<Map>()
+          .map((chapter) => Map<String, dynamic>.from(chapter))
+          .toList()
           : <Map<String, dynamic>>[];
       chapters.sort((a, b) {
         if (a['status'] == 'PENDING' && b['status'] != 'PENDING') {
@@ -187,7 +187,7 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
   Future<void> _refreshRunningTasks() async {
     if (!mounted || isLoadingTasks) return;
     final hasRunningTask = updateTasks.any(
-      (task) => _isRunning(task['status']),
+          (task) => _isRunning(task['status']),
     );
     if (hasRunningTask) {
       await _loadUpdateTasks();
@@ -236,22 +236,22 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
                     : updateTasks.isEmpty
                     ? const Center(child: Text('Chưa có task nào'))
                     : ListView.separated(
-                        itemCount: updateTasks.length,
-                        separatorBuilder: (_, __) => const Divider(height: 20),
-                        itemBuilder: (context, index) {
-                          final task = updateTasks[index];
-                          return _buildTaskCard(
-                            task,
-                            onTap: () {
-                              final taskId = task['taskId']?.toString();
-                              if (taskId != null && taskId.isNotEmpty) {
-                                Navigator.pop(dialogContext);
-                                _showTaskDetails(taskId);
-                              }
-                            },
-                          );
-                        },
-                      ),
+                  itemCount: updateTasks.length,
+                  separatorBuilder: (_, __) => const Divider(height: 20),
+                  itemBuilder: (context, index) {
+                    final task = updateTasks[index];
+                    return _buildTaskCard(
+                      task,
+                      onTap: () {
+                        final taskId = task['taskId']?.toString();
+                        if (taskId != null && taskId.isNotEmpty) {
+                          Navigator.pop(dialogContext);
+                          _showTaskDetails(taskId);
+                        }
+                      },
+                    );
+                  },
+                ),
               ),
               actions: [
                 TextButton(
@@ -420,7 +420,7 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
         title: const Text('Xóa chapter của nguồn'),
         content: Text(
           'Bạn có chắc muốn xóa tất cả chapter của nguồn '
-          '$sourceName trong truyện ID $storyId?',
+              '$sourceName trong truyện ID $storyId?',
         ),
         actions: [
           TextButton(
@@ -451,7 +451,7 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
       if (!mounted) return;
       _showMessage(
         'Đã xóa toàn bộ chapter của nguồn "$sourceName" '
-        'trong truyện ID $storyId.',
+            'trong truyện ID $storyId.',
       );
     } catch (e) {
       if (!mounted) return;
@@ -618,10 +618,10 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
                 onPressed: isCheckingAll ? null : _checkAllUpdates,
                 icon: isCheckingAll
                     ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
                     : const Icon(Icons.sync),
                 label: const Text('Kiểm tra tất cả'),
               ),
@@ -632,146 +632,146 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : Column(
-              children: [
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _loadStories,
-                    child: ListView.builder(
-                      padding: const EdgeInsets.all(10),
-                      itemCount: stories.length,
-                      itemBuilder: (context, index) {
-                        final story = stories[index];
-                        final id = _asInt(story['id']);
-                        final title = '${story['title'] ?? ''}';
-                        return Card(
-                          elevation: 3,
-                          margin: const EdgeInsets.symmetric(vertical: 6),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: ExpansionTile(
-                            tilePadding: const EdgeInsets.all(10),
-                            title: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: CachedNetworkImage(
-                                    width: 60,
-                                    height: 90,
-                                    fit: BoxFit.cover,
-                                    imageUrl:
-                                        '${ApiConfig.coverImage}/${story['coverUrl'] ?? ''}',
-                                    placeholder: (_, __) => const SizedBox(
-                                      width: 60,
-                                      height: 90,
-                                      child: Center(
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
-                                    ),
-                                    errorWidget: (_, __, ___) => const SizedBox(
-                                      width: 60,
-                                      height: 90,
-                                      child: Icon(Icons.image, size: 40),
-                                    ),
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _loadStories,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(10),
+                itemCount: stories.length,
+                itemBuilder: (context, index) {
+                  final story = stories[index];
+                  final id = _asInt(story['id']);
+                  final title = '${story['title'] ?? ''}';
+                  return Card(
+                    elevation: 3,
+                    margin: const EdgeInsets.symmetric(vertical: 6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ExpansionTile(
+                      tilePadding: const EdgeInsets.all(10),
+                      title: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: CachedNetworkImage(
+                              width: 60,
+                              height: 90,
+                              fit: BoxFit.cover,
+                              imageUrl:
+                              '${ApiConfig.coverImage}/${story['coverUrl'] ?? ''}',
+                              placeholder: (_, __) => const SizedBox(
+                                width: 60,
+                                height: 90,
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'ID: $id',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey.shade600,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Người crawl: ${story['createdByName'] ?? 'Unknown'}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey.shade600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      _buildStoryStatus(
-                                        '${story['status'] ?? 'UNKNOWN'}',
-                                      ),
-                                    ],
+                              ),
+                              errorWidget: (_, __, ___) => const SizedBox(
+                                width: 60,
+                                height: 90,
+                                child: Icon(Icons.image, size: 40),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
                                   ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'ID: $id',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                                Text(
+                                  'Người crawl: ${story['createdByName'] ?? 'Unknown'}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                _buildStoryStatus(
+                                  '${story['status'] ?? 'UNKNOWN'}',
                                 ),
                               ],
                             ),
-                            onExpansionChanged: (expanded) {
-                              if (expanded && !storyChapters.containsKey(id)) {
-                                _loadChapters(id);
-                              }
-                            },
-                            trailing: SizedBox(
-                              width: 100,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Kiểm tra cập nhật',
-                                    onPressed: () => _checkStoryUpdates(id),
-                                    icon: const Icon(
-                                      Icons.sync,
-                                      color: Colors.blue,
-                                    ),
-                                  ),
-                                  if (story['status'] == 'PENDING') ...[
-                                    IconButton(
-                                      tooltip: 'Duyệt truyện',
-                                      onPressed: () => _approveStory(id),
-                                      icon: const Icon(
-                                        Icons.check,
-                                        color: Colors.green,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Từ chối truyện',
-                                      onPressed: () => _confirmRejectStory(id),
-                                      icon: const Icon(
-                                        Icons.close,
-                                        color: Colors.orange,
-                                      ),
-                                    ),
-                                  ],
-                                  IconButton(
-                                    tooltip: 'Xoá truyện',
-                                    onPressed: () => _confirmDeleteStory(id),
-                                    icon: const Icon(
-                                      Icons.delete,
-                                      color: Colors.red,
-                                    ),
-                                  ),
-                                ],
+                          ),
+                        ],
+                      ),
+                      onExpansionChanged: (expanded) {
+                        if (expanded && !storyChapters.containsKey(id)) {
+                          _loadChapters(id);
+                        }
+                      },
+                      trailing: SizedBox(
+                        width: 100,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Kiểm tra cập nhật',
+                              onPressed: () => _checkStoryUpdates(id),
+                              icon: const Icon(
+                                Icons.sync,
+                                color: Colors.blue,
                               ),
                             ),
-                            children: _buildChapters(id),
-                          ),
-                        );
-                      },
+                            if (story['status'] == 'PENDING') ...[
+                              IconButton(
+                                tooltip: 'Duyệt truyện',
+                                onPressed: () => _approveStory(id),
+                                icon: const Icon(
+                                  Icons.check,
+                                  color: Colors.green,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Từ chối truyện',
+                                onPressed: () => _confirmRejectStory(id),
+                                icon: const Icon(
+                                  Icons.close,
+                                  color: Colors.orange,
+                                ),
+                              ),
+                            ],
+                            IconButton(
+                              tooltip: 'Xoá truyện',
+                              onPressed: () => _confirmDeleteStory(id),
+                              icon: const Icon(
+                                Icons.delete,
+                                color: Colors.red,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      children: _buildChapters(id),
                     ),
-                  ),
-                ),
-              ],
+                  );
+                },
+              ),
             ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -811,7 +811,7 @@ class _AdminStoryManagerScreenState extends State<AdminStoryManagerScreen> {
     }
     final storedSource = _selectedSourcesByStory[storyId];
     final selectedSource =
-        storedSource != null && sources.contains(storedSource)
+    storedSource != null && sources.contains(storedSource)
         ? storedSource
         : sources.first;
     final filteredChapters = chapters.where((chapter) {
@@ -1012,43 +1012,65 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
     return '${result['sourceId'] ?? result['sourceName'] ?? result['storyTitle']}';
   }
 
-  /// Chuẩn bị payload theo API /import-selected.
+  /// Chuẩn bị payload theo đúng cấu trúc StoryCrawlResponse.
+  /// Chỉ loại các alias phục vụ giao diện kiểm tra; giữ lại toàn bộ metadata
+  /// truyện và các trường chapter mà crawler đã cung cấp.
   Map<String, dynamic> _buildImportPayload(Map<String, dynamic> result) {
     final sourceUrl = '${result['sourceUrl'] ?? ''}'.trim();
     if (sourceUrl.isEmpty) {
       throw Exception('Nguồn không có sourceUrl');
     }
-    final rawStoryId = result['storyId'];
+
+    final rawStoryId = result['storyId'] ?? result['selectedStoryId'];
     final storyId = widget.asInt(rawStoryId);
     if (rawStoryId == null || storyId <= 0) {
       throw Exception(
         'Kết quả không có storyId hợp lệ. '
-        'Backend cần trả storyId trong mỗi kết quả kiểm tra.',
+            'Backend cần trả storyId trong mỗi kết quả kiểm tra.',
       );
     }
+
     final rawChapters = result['chapters'];
-    final chapters = rawChapters is List ? rawChapters : <dynamic>[];
+    if (rawChapters != null && rawChapters is! List) {
+      throw const FormatException('Dữ liệu chapters phải là một danh sách');
+    }
+
     final selectedChapters = <Map<String, dynamic>>[];
-    for (final rawChapter in chapters) {
+    for (final rawChapter in rawChapters as List? ?? const []) {
       if (rawChapter is! Map) continue;
       final chapter = Map<String, dynamic>.from(rawChapter);
       final url = '${chapter['url'] ?? ''}'.trim();
       if (url.isEmpty) continue;
+
       selectedChapters.add({
-        'title': '${chapter['title'] ?? 'Chapter mới'}',
+        'title': chapter['title'] ?? 'Chapter mới',
         'url': url,
         'order': chapter['order'],
+        'chapterNumber': chapter['chapterNumber'],
+        'author': chapter['author'],
         'choosen': true,
         'crawled': false,
       });
     }
+
     if (selectedChapters.isEmpty) {
       throw Exception('Nguồn này không có chapter hợp lệ để crawl');
     }
-    return {
-      'title': '${result['storyTitle'] ?? 'Truyện chưa có tên'}',
+
+    return <String, dynamic>{
+      'title': result['title'] ?? result['storyTitle'] ?? 'Truyện chưa có tên',
+      'author': result['author'],
+      'description': result['description'],
+      'coverUrl': result['coverUrl'],
+      'information': result['information'],
       'sourceUrl': sourceUrl,
       'selectedStoryId': storyId,
+      'similarStories': result['similarStories'],
+      'mangaDexId': result['mangaDexId'],
+      'mangaDexInfo': result['mangaDexInfo'],
+      'metadataProvider': result['metadataProvider'],
+      'metadataId': result['metadataId'],
+      'metadataInfo': result['metadataInfo'],
       'chapters': selectedChapters,
     };
   }
@@ -1126,7 +1148,7 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
       if (!mounted) return;
       _showDialogMessage(
         'Đã gửi crawl tuần tự: $succeeded nguồn thành công, '
-        '$failed nguồn lỗi.',
+            '$failed nguồn lỗi.',
       );
     } finally {
       if (mounted) {
@@ -1227,11 +1249,11 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
               ? const Center(child: CircularProgressIndicator())
               : error != null && current == null
               ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(error!),
-                  ),
-                )
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(error!),
+            ),
+          )
               : current == null
               ? const Center(child: Text('Không có dữ liệu task'))
               : _buildContent(current),
@@ -1247,9 +1269,9 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
     final progress = total > 0 ? (processed / total).clamp(0.0, 1.0) : 0.0;
     final results = current['results'] is List
         ? (current['results'] as List)
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList()
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList()
         : <Map<String, dynamic>>[];
     final errors = current['errors'] is List
         ? current['errors'] as List
@@ -1378,16 +1400,16 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
                 : () => _crawlAllResults(crawlableResults),
             icon: isCrawlingAll
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
                 : const Icon(Icons.download),
             label: Text(
               isCrawlingAll
                   ? 'Đang gửi yêu cầu crawl...'
                   : 'Crawl tất cả nguồn có chapter mới '
-                        '(${crawlableResults.length})',
+                  '(${crawlableResults.length})',
             ),
           ),
         ),
@@ -1429,7 +1451,7 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
                   padding: const EdgeInsets.only(top: 5),
                   child: Text(
                     '${result['sourceName'] ?? 'Không rõ nguồn'}'
-                    ' • $chapterCount chapter mới',
+                        ' • $chapterCount chapter mới',
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
@@ -1452,10 +1474,10 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
                           : () => _crawlResult(result),
                       icon: isCrawling
                           ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                           : const Icon(Icons.download),
                       label: Text(
                         isCrawling ? 'Đang gửi yêu cầu...' : 'Crawl nguồn này',
@@ -1621,3 +1643,4 @@ class _TaskDetailsDialogState extends State<_TaskDetailsDialog> {
     );
   }
 }
+
