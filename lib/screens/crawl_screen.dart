@@ -847,6 +847,20 @@ class _CrawlScreenState extends State<CrawlScreen> {
   void toggle(Map chapter, bool value) {
     if (_isCrawled(chapter)) return;
 
+    final index = chapter['_index'];
+    if (index != null && data != null) {
+      final originals = data!['chapters'] as List?;
+      if (originals != null &&
+          index is int &&
+          index >= 0 &&
+          index < originals.length) {
+        setState(() {
+          originals[index]['choosen'] = value;
+        });
+        return;
+      }
+    }
+
     setState(() {
       chapter['choosen'] = value;
     });
