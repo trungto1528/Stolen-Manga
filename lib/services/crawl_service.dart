@@ -499,4 +499,38 @@ class CrawlService {
       throw _httpError('Cancel failed', res);
     }
   }
+
+  // ============================================================
+  // HEALTH CHECK
+  // ============================================================
+
+  Future<Map<String, dynamic>> healthCheck() async {
+    final res = await http.get(
+      Uri.parse('$_baseUrl/health'),
+    );
+
+    if (res.statusCode == 200) {
+      return _decodeMap(
+        res.body,
+        errorMessage: 'Dữ liệu health check không hợp lệ',
+      );
+    }
+
+    throw _httpError('Health check failed', res);
+  }
+
+  Future<Map<String, dynamic>> refreshCookie(String provider) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/refresh-cookie/$provider'),
+    );
+
+    if (res.statusCode == 200) {
+      return _decodeMap(
+        res.body,
+        errorMessage: 'Dữ liệu refresh cookie không hợp lệ',
+      );
+    }
+
+    throw _httpError('Refresh cookie failed', res);
+  }
 }
