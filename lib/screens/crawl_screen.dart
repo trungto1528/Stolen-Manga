@@ -53,6 +53,9 @@ class _CrawlScreenState extends State<CrawlScreen> {
   bool importing = false;
   bool loadingWebsites = false;
 
+  /// Lọc chapter theo ngôn ngữ: null = tất cả, "en", "vi", ...
+  String? _languageFilter;
+
   @override
   void initState() {
     super.initState();
@@ -96,15 +99,29 @@ class _CrawlScreenState extends State<CrawlScreen> {
     return data?['chapters'] as List? ?? [];
   }
 
-  List<Map<String, dynamic>> get selectedChapters {
+  /// Chapters sau khi áp dụng bộ lọc ngôn ngữ (nếu có).
+  List<Map<String, dynamic>> get _filteredChapters {
+    if (_languageFilter == null || _languageFilter!.isEmpty) {
+      return chapters.cast<Map<String, dynamic>>().toList();
+    }
     return chapters
+        .whereType<Map<String, dynamic>>()
         .where((chapter) {
-          final map = chapter as Map;
-          return !_isCrawled(map) && map['choosen'] == true;
+          final lang = chapter['language']?.toString();
+          return lang == _languageFilter;
         })
+        .toList();
+  }
+
+  List<Map<String, dynamic>> get selectedChapters {
+    return _filteredChapters
+        .where((chapter) {
+      final map = chapter as Map;
+      return !_isCrawled(map) && map['choosen'] == true;
+    })
         .map<Map<String, dynamic>>((chapter) {
-          return Map<String, dynamic>.from(chapter as Map);
-        })
+      return Map<String, dynamic>.from(chapter as Map);
+    })
         .toList();
   }
 
@@ -863,11 +880,16 @@ class _CrawlScreenState extends State<CrawlScreen> {
                         itemBuilder: (_, index) {
                           final c = crawlers[index];
                           final website = c['website']?.toString() ?? '';
-                          final healthUrl = c['healthUrl']?.toString() ?? '';
                           final status = c['status'];
-                          final message = c['message']?.toString() ?? '';
                           final isOk = status == 200;
                           final is403 = status == 403;
+
+                          final Color codeColor = isOk
+                              ? Colors.green[700]!
+                              : (is403 ? Colors.red[700]! : Colors.grey[700]!);
+                          final String codeText = isOk
+                              ? 'OK (200)'
+                              : (is403 ? 'Lỗi (403)' : 'Lỗi');
 
                           return Card(
                             margin: const EdgeInsets.symmetric(vertical: 4),
@@ -878,88 +900,40 @@ class _CrawlScreenState extends State<CrawlScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
+                              trailing: Wrap(
+                                spacing: 8,
                                 children: [
-                                  if (healthUrl.isNotEmpty)
-                                    Text(
-                                      healthUrl,
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: codeColor.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      codeText,
                                       style: TextStyle(
                                         fontSize: 11,
-                                        color: Colors.grey[600],
+                                        fontWeight: FontWeight.bold,
+                                        color: codeColor,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isOk
-                                              ? Colors.green.withValues(
-                                                  alpha: 0.1,
-                                                )
-                                              : (is403
-                                                    ? Colors.red.withValues(
-                                                        alpha: 0.1,
-                                                      )
-                                                    : Colors.grey.withValues(
-                                                        alpha: 0.1,
-                                                      )),
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          isOk
-                                              ? 'OK (200)'
-                                              : (is403
-                                                    ? 'Lỗi (403)'
-                                                    : 'Không xác định'),
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: isOk
-                                                ? Colors.green[700]
-                                                : (is403
-                                                      ? Colors.red[700]
-                                                      : Colors.grey[700]),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          message,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Colors.grey[700],
-                                          ),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
                                   ),
                                   if (is403)
-                                    TextButton.icon(
+                                    IconButton(
+                                      icon: const Icon(Icons.refresh, size: 18),
+                                      tooltip: 'Refresh cookie',
                                       onPressed: () async {
                                         try {
-                                          await crawlService.refreshCookie(
-                                            website,
-                                          );
-                                          // Sau khi refresh, gọi lại health check.
-                                          final refreshed = await crawlService
-                                              .healthCheck();
+                                          await crawlService
+                                              .refreshCookie(website);
+                                          final refreshed =
+                                              await crawlService.healthCheck();
                                           final newCrawlers =
-                                              (refreshed['crawlers'] as List? ??
-                                                      [])
+                                              (refreshed['crawlers']
+                                                      as List? ?? [])
                                                   .whereType<
                                                     Map<String, dynamic>
                                                   >()
@@ -971,22 +945,15 @@ class _CrawlScreenState extends State<CrawlScreen> {
                                           });
                                         } catch (e) {
                                           if (!context.mounted) return;
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
                                             SnackBar(
-                                              content: Text(
-                                                'Lỗi refresh cookie: $e',
-                                              ),
-                                            ),
+                                                content:
+                                                    Text(
+                                                        'Lỗi refresh cookie: $e')),
                                           );
                                         }
                                       },
-                                      icon: const Icon(Icons.refresh, size: 16),
-                                      label: const Text(
-                                        'Refresh cookie',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
                                     ),
                                 ],
                               ),
@@ -1000,9 +967,10 @@ class _CrawlScreenState extends State<CrawlScreen> {
                   onPressed: () async {
                     try {
                       final refreshed = await crawlService.healthCheck();
-                      final newCrawlers = (refreshed['crawlers'] as List? ?? [])
-                          .whereType<Map<String, dynamic>>()
-                          .toList();
+                      final newCrawlers =
+                          (refreshed['crawlers'] as List? ?? [])
+                              .whereType<Map<String, dynamic>>()
+                              .toList();
                       if (!dialogContext.mounted) return;
                       setDialogState(() {
                         crawlers.clear();
@@ -1420,6 +1388,114 @@ class _CrawlScreenState extends State<CrawlScreen> {
   }
 
   // =========================================================
+  // LỌC THEO NGÔN NGỮ
+  // =========================================================
+
+  /// Lấy danh sách ngôn ngữ có trong chapter hiện tại.
+  List<String> _getAvailableLanguages() {
+    final langs = <String>{};
+    for (final chapter in chapters) {
+      if (chapter is! Map) continue;
+      final lang = chapter['language']?.toString();
+      if (lang != null && lang.isNotEmpty) {
+        langs.add(lang);
+      }
+    }
+    return langs.toList()..sort();
+  }
+
+  String _languageLabel(String? lang) {
+    switch (lang) {
+      case 'en':
+        return 'Tiếng Anh';
+      case 'vi':
+        return 'Tiếng Việt';
+      case null:
+      case '':
+        return 'Không rõ';
+      default:
+        return lang.toUpperCase();
+    }
+  }
+
+  Widget _buildLanguageFilter() {
+    final langs = _getAvailableLanguages();
+    if (langs.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.translate),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Lọc chương theo ngôn ngữ',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('Tất cả'),
+                    selected: _languageFilter == null,
+                    onSelected: loading || importing
+                        ? null
+                        : (selected) {
+                            setState(() {
+                              _languageFilter = null;
+                            });
+                          },
+                  ),
+                  for (final lang in langs)
+                    FilterChip(
+                      label: Text(_languageLabel(lang)),
+                      selected: _languageFilter == lang,
+                      onSelected: loading || importing
+                          ? null
+                          : (selected) {
+                              setState(() {
+                                _languageFilter =
+                                    selected ? lang : null;
+                              });
+                            },
+                    ),
+                ],
+              ),
+              if (_languageFilter != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Đang hiển thị: ${_languageLabel(_languageFilter)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey[700],
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
   // CHAPTER RANGE UI
   // =========================================================
 
@@ -1498,8 +1574,6 @@ class _CrawlScreenState extends State<CrawlScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final chapterList = chapters;
-
     print(
       '[CrawlScreen][build] data null=${data == null} loading=$loading searching=$searching',
     );
@@ -1642,9 +1716,10 @@ class _CrawlScreenState extends State<CrawlScreen> {
                   _buildStoryHeader(),
                   _buildMalInfo(),
                   _buildInformation(),
+                  _buildLanguageFilter(),
                   _buildChapterRangeSelector(),
                   _buildActionButtons(),
-                  _buildChapterList(chapterList),
+                  _buildChapterList(_filteredChapters),
                 ],
               ),
             ),
@@ -1966,8 +2041,6 @@ class _CrawlScreenState extends State<CrawlScreen> {
     final coverFromUrl = data?['coverUrl']?.toString().trim() ?? '';
     final cover = coverFromData.isNotEmpty ? coverFromData : coverFromUrl;
 
-    if (title.isEmpty && cover.isEmpty) return const SizedBox.shrink();
-
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Card(
@@ -2216,7 +2289,33 @@ class _CrawlScreenState extends State<CrawlScreen> {
     if ((genres == null || genres.isEmpty) &&
         !showAuthors &&
         remainingKeys.isEmpty) {
-      return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 16),
+                _buildMalSectionTitle(
+                  icon: Icons.info_outline,
+                  title: 'Thông tin từ website',
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Không có thông tin thêm từ website nguồn.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey[600],
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     return Padding(
@@ -2494,12 +2593,27 @@ class _CrawlScreenState extends State<CrawlScreen> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: isCrawled ? Colors.grey[600] : null),
       ),
-      subtitle: Text(
-        isCrawled ? 'Đã crawl' : 'Ch. ${_getDisplayChapterNumber(chapter)}',
-        style: TextStyle(
-          color: isCrawled ? Colors.green : Colors.grey[600],
-          fontSize: 12,
-        ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            isCrawled ? 'Đã crawl' : 'Ch. ${_getDisplayChapterNumber(chapter)}',
+            style: TextStyle(
+              color: isCrawled ? Colors.green : Colors.grey[600],
+              fontSize: 12,
+            ),
+          ),
+          if (chapter['language']?.toString().isNotEmpty == true)
+            Text(
+              'Ngôn ngữ: ${_languageLabel(chapter['language'])}',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey[500],
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+        ],
       ),
       onTap: isCrawled || importing
           ? null
@@ -2512,6 +2626,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
   Widget _buildVersionTile(Map version, String order, bool isCrawled) {
     final author = version['author']?.toString() ?? '';
     final title = version['title']?.toString() ?? '';
+    final language = version['language']?.toString() ?? '';
 
     return ListTile(
       dense: true,
@@ -2547,16 +2662,30 @@ class _CrawlScreenState extends State<CrawlScreen> {
           fontSize: 14,
         ),
       ),
-      subtitle: author.isNotEmpty
-          ? Text(
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (author.isNotEmpty)
+            Text(
               'Nhóm: $author',
               style: TextStyle(
                 color: Colors.grey[600],
                 fontSize: 11,
                 fontStyle: FontStyle.italic,
               ),
-            )
-          : null,
+            ),
+          if (language.isNotEmpty)
+            Text(
+              'Ngôn ngữ: ${_languageLabel(language)}',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey[500],
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+        ],
+      ),
       onTap: isCrawled || importing
           ? null
           : () {

@@ -1960,14 +1960,12 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
   }
 
   /// Callback khi ảnh đã tải xong. Không chờ ảnh phía trước; nếu ảnh nằm trước
-  /// trang neo thì bù scroll offset để giữ nguyên vị trí trang neo.
+  /// trang neo hoặc chính trang neo thì bù scroll offset để giữ nguyên vị trí trang neo.
   void _onReaderImageLoadFinished(int imageIndex, int chapterIdAtBuild) {
     if (!mounted || chapterIdAtBuild != currentChapterId) return;
 
     final anchorIndex = _scrollAnchorImageIndex;
-    if (anchorIndex != null &&
-        (imageIndex < anchorIndex ||
-            (_scrollAnchorAlignBottom && imageIndex == anchorIndex))) {
+    if (anchorIndex != null && imageIndex <= anchorIndex) {
       _scheduleScrollAnchorCorrection();
     }
   }
@@ -3445,17 +3443,19 @@ class _ReaderChapterImageState extends State<_ReaderChapterImage> {
   }
 
   Widget _placeholder() {
+    final double width = widget.width;
     return SizedBox(
-      width: widget.width,
-      height: 220,
+      width: width,
+      height: width.isFinite ? width * defaultImageAspectRatio : 220,
       child: const Center(child: CircularProgressIndicator()),
     );
   }
 
   Widget _errorWidget() {
+    final double width = widget.width;
     return SizedBox(
-      width: widget.width,
-      height: 160,
+      width: width,
+      height: width.isFinite ? width * defaultImageAspectRatio : 160,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
