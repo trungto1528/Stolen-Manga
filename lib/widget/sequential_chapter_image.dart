@@ -4,7 +4,7 @@ import '../services/chapter_cache_manager.dart';
 
 /// Tỷ lệ ảnh manga mặc định dùng để dự trù không gian khi ảnh chưa tải xong.
 /// Kích thước phổ biến: 480x689 → height/width ≈ 1.435.
-const double defaultImageAspectRatio = 689 / 480; // chiều cao / chiều rộng
+const double defaultImageAspectRatio = 689 / 480;
 
 class SequentialChapterImage extends StatefulWidget {
   final String imageUrl;
@@ -13,6 +13,8 @@ class SequentialChapterImage extends StatefulWidget {
   final double? width;
   /// Tỷ lệ height/width của ảnh. Nếu null sẽ dùng defaultImageAspectRatio.
   final double? aspectRatio;
+  /// Gọi lại khi đã biết kích thước thực tế của ảnh (width, height).
+  final void Function(double width, double height)? onDimensionsLoaded;
   const SequentialChapterImage({
     super.key,
     required this.imageUrl,
@@ -20,6 +22,7 @@ class SequentialChapterImage extends StatefulWidget {
     this.onLoadFinished,
     this.width,
     this.aspectRatio,
+    this.onDimensionsLoaded,
   });
   @override
   State<SequentialChapterImage> createState() =>
@@ -28,6 +31,17 @@ class SequentialChapterImage extends StatefulWidget {
 
 class _SequentialChapterImageState extends State<SequentialChapterImage> {
   bool _notifiedFinished = false;
+  double? _imageWidth;
+  double? _imageHeight;
+
+  double get _effectiveAspectRatio {
+    final w = _imageWidth;
+    final h = _imageHeight;
+    if (w != null && h != null && w > 0) {
+      return h / w;
+    }
+    return widget.aspectRatio ?? defaultImageAspectRatio;
+  }
 
   void _notifyFinished() {
     if (_notifiedFinished) return;
@@ -38,22 +52,64 @@ class _SequentialChapterImageState extends State<SequentialChapterImage> {
     });
   }
 
-  Widget _buildPlaceholder(double width, [double? aspectRatio]) {
-    final double ratio = aspectRatio ?? defaultImageAspectRatio;
+  @override
+  void initState() {
+    super.initState();
+    _resolveImageDimensions();
+  }
+
+  @override
+  void didUpdateWidget(covariant SequentialChapterImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl != widget.imageUrl) {
+      _notifiedFinished = false;
+      _imageWidth = null;
+      _imageHeight = null;
+      _resolveImageDimensions();
+    }
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
+  void _resolveImageDimensions() {
+    final provider = CachedNetworkImageProvider(
+      widget.imageUrl,
+      cacheManager: ChapterCacheManager.instance,
+    );
+    final config = ImageConfiguration.empty;
+    provider.resolve(config).addListener(ImageStreamListener((info, _) {
+      if (!mounted) return;
+      final image = info.image;
+      if (image != null) {
+        setState(() {
+          _imageWidth = image.width.toDouble();
+          _imageHeight = image.height.toDouble();
+        });
+        widget.onDimensionsLoaded?.call(
+          image.width.toDouble(),
+          image.height.toDouble(),
+        );
+      }
+    }));
+  }
+
+  Widget _buildPlaceholder(double width) {
     return SizedBox(
       width: width,
-      height: width.isFinite ? width * ratio : 220,
+      height: width.isFinite ? width * _effectiveAspectRatio : 220,
       child: const Center(
         child: CircularProgressIndicator(),
       ),
     );
   }
 
-  Widget _buildErrorWidget(double width, [double? aspectRatio]) {
-    final double ratio = aspectRatio ?? defaultImageAspectRatio;
+  Widget _buildErrorWidget(double width) {
     return SizedBox(
       width: width,
-      height: width.isFinite ? width * ratio : 160,
+      height: width.isFinite ? width * _effectiveAspectRatio : 160,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -83,14 +139,6 @@ class _SequentialChapterImageState extends State<SequentialChapterImage> {
   }
 
   @override
-  void didUpdateWidget(covariant SequentialChapterImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.imageUrl != widget.imageUrl) {
-      _notifiedFinished = false;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     if (!widget.shouldLoad) {
       final double width = widget.width ?? double.infinity;
@@ -100,8 +148,6 @@ class _SequentialChapterImageState extends State<SequentialChapterImage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final double effectiveWidth = widget.width ?? constraints.maxWidth;
-        final double aspectRatio =
-            widget.aspectRatio ?? defaultImageAspectRatio;
         return CachedNetworkImage(
           imageUrl: widget.imageUrl,
           width: effectiveWidth,
@@ -110,7 +156,7 @@ class _SequentialChapterImageState extends State<SequentialChapterImage> {
           fadeInDuration: Duration.zero,
           fadeOutDuration: Duration.zero,
           placeholderFadeInDuration: Duration.zero,
-          placeholder: (context, url) => _buildPlaceholder(effectiveWidth, aspectRatio),
+          placeholder: (context, url) => _buildPlaceholder(effectiveWidth),
           imageBuilder: (context, imageProvider) {
             _notifyFinished();
             return Image(
@@ -121,7 +167,7 @@ class _SequentialChapterImageState extends State<SequentialChapterImage> {
           },
           errorWidget: (context, url, error) {
             _notifyFinished();
-            return _buildErrorWidget(effectiveWidth, aspectRatio);
+            return _buildErrorWidget(effectiveWidth);
           },
         );
       },

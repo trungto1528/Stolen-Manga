@@ -1,4 +1,4 @@
 # Changelog
 
-## StoryDetail
-- Thêm hiển thị ngôn ngữ, lọc theo ngôn ngữ (riel).
+## ReaderScreen
+- Preload dimension của ảnh để tránh nhảy vị trí khi ảnh được load xong.

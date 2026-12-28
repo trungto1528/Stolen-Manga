@@ -58,6 +58,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
   List<int> _imageIndexByBlockIndex = [];
   List<int> _imageBlockIndexes = [];
   List<GlobalKey> _imageKeys = [];
+  List<double?> _imageDimensions = [];
 
   // Neo trang đang đọc trong viewport khi ảnh phía trước tải xong và đổi chiều cao.
   // Scroll offset sẽ được bù tương ứng để trang neo không bị đẩy xuống.
@@ -619,6 +620,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       final imageIndexByBlockIndex = <int>[];
       final imageBlockIndexes = <int>[];
       final imageUrls = <String>[];
+      final imageDimensions = <double?>[];
       var imageCount = 0;
       for (int i = 0; i < newBlocks.length; i++) {
         final block = newBlocks[i];
@@ -629,6 +631,13 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
           final imageName = block['data']?.toString() ?? '';
           if (imageName.isNotEmpty) {
             imageUrls.add('${ApiConfig.chapterImage}/$imageName');
+          }
+          final w = block['w'] is num ? block['w'].toDouble() : null;
+          final h = block['h'] is num ? block['h'].toDouble() : null;
+          if (w != null && h != null && w > 0) {
+            imageDimensions.add(h / w);
+          } else {
+            imageDimensions.add(null);
           }
         } else {
           imageIndexByBlockIndex.add(-1);
@@ -658,6 +667,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
         _imageIndexByBlockIndex = imageIndexByBlockIndex;
         _imageBlockIndexes = imageBlockIndexes;
         _imageKeys = imageKeys;
+        _imageDimensions = imageDimensions;
         _clearScrollAnchor();
         totalPages = imageCount;
         final defaultPage = openAtLastPage ? imageCount : 1;
@@ -2624,6 +2634,10 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       // Không trì hoãn tải ảnh theo vị trí cuộn/trang hiện tại.
       const shouldLoad = true;
       final imageChapterId = currentChapterId;
+      final imageAspectRatio = imageIndex >= 0 &&
+              imageIndex < _imageDimensions.length
+          ? _imageDimensions[imageIndex]
+          : null;
       return _ReaderChapterImage(
         key: _imageKeys[imageIndex],
         storyId: storyId,
@@ -2635,6 +2649,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
         pageMode: pageMode,
         fitToPage: effectiveZoom <= 1.0001,
         pageHeight: pageHeight,
+        aspectRatio: imageAspectRatio,
         onLoadFinished: () =>
             _onReaderImageLoadFinished(imageIndex, imageChapterId),
       );
@@ -3363,6 +3378,9 @@ class _ReaderChapterImage extends StatefulWidget {
   // Chỉ fit vào trang ở mức zoom gốc; khi phóng to phải giữ nguyên tỷ lệ pixel.
   final bool fitToPage;
 
+  // Tỷ lệ height/width của ảnh từ backend (w/h). Nếu null dùng tỷ lệ mặc định.
+  final double? aspectRatio;
+
   // Chiều cao vùng hiển thị một trang.
   final double pageHeight;
   final VoidCallback? onLoadFinished;
@@ -3377,6 +3395,7 @@ class _ReaderChapterImage extends StatefulWidget {
     required this.width,
     this.pageMode = false,
     this.fitToPage = true,
+    this.aspectRatio,
     this.pageHeight = 0,
     this.onLoadFinished,
   });
@@ -3390,6 +3409,8 @@ class _ReaderChapterImageState extends State<_ReaderChapterImage> {
   bool _loadingLocalFile = false;
   bool _localLoadStarted = false;
   bool _notifiedFinished = false;
+  double? _imageWidth;
+  double? _imageHeight;
 
   @override
   void didUpdateWidget(covariant _ReaderChapterImage oldWidget) {
@@ -3412,6 +3433,24 @@ class _ReaderChapterImageState extends State<_ReaderChapterImage> {
         widget.onLoadFinished?.call();
       }
     });
+  }
+
+  void _onDimensionsLoaded(double width, double height) {
+    if (!mounted) return;
+    setState(() {
+      _imageWidth = width;
+      _imageHeight = height;
+    });
+  }
+
+  double get _effectiveAspectRatio {
+    if (widget.aspectRatio != null && widget.aspectRatio! > 0) {
+      return widget.aspectRatio!;
+    }
+    if (_imageWidth != null && _imageHeight != null && _imageWidth! > 0) {
+      return _imageHeight! / _imageWidth!;
+    }
+    return defaultImageAspectRatio;
   }
 
   Future<void> _loadLocalFile() async {
@@ -3444,18 +3483,59 @@ class _ReaderChapterImageState extends State<_ReaderChapterImage> {
 
   Widget _placeholder() {
     final double width = widget.width;
+    if (!width.isFinite) {
+      return const SizedBox(
+        width: double.infinity,
+        height: 220,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
     return SizedBox(
       width: width,
-      height: width.isFinite ? width * defaultImageAspectRatio : 220,
+      height: width * _effectiveAspectRatio,
       child: const Center(child: CircularProgressIndicator()),
     );
   }
 
   Widget _errorWidget() {
     final double width = widget.width;
+    if (!width.isFinite) {
+      return SizedBox(
+        width: double.infinity,
+        height: 160,
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.broken_image_outlined,
+                size: 36,
+                color: Colors.grey,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                widget.offline
+                    ? 'Ảnh chưa có trong package Offline'
+                    : 'Không thể tải ảnh',
+                style: const TextStyle(color: Colors.grey),
+              ),
+              if (!widget.offline)
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _notifiedFinished = false;
+                    });
+                  },
+                  child: const Text('Thử tải lại'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return SizedBox(
       width: width,
-      height: width.isFinite ? width * defaultImageAspectRatio : 160,
+      height: width * _effectiveAspectRatio,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -3495,7 +3575,9 @@ class _ReaderChapterImageState extends State<_ReaderChapterImage> {
         imageUrl: widget.imageUrl,
         shouldLoad: true,
         width: widget.width,
+        aspectRatio: widget.aspectRatio,
         onLoadFinished: widget.onLoadFinished,
+        onDimensionsLoaded: _onDimensionsLoaded,
       );
     }
     if (!_localLoadStarted) {
