@@ -18,6 +18,7 @@ import 'package:novel_app/screens/chapter_reader_windows.dart';
 import 'package:novel_app/services/app_preference.dart';
 import 'package:novel_app/services/story_fetcher.dart';
 import 'package:novel_app/widget/expand_text.dart';
+import 'package:novel_app/widget/language_flag.dart';
 import 'package:path_provider/path_provider.dart';
 
 class StoryDetailScreen extends StatefulWidget {
@@ -41,6 +42,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   late final ValueNotifier<StoryDownloadProgress> _downloadNotifier;
   List<dynamic> chapters = [];
   String? _selectedChapterSource;
+  String? _selectedChapterLanguage;
   String _selectedChapterType = 'man'; // 'man' or 'wn'
   bool _sortDescending = false;
   final TextEditingController _searchController = TextEditingController();
@@ -551,6 +553,16 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     return sources.toList()..sort();
   }
 
+  List<String> get chapterLanguages {
+    final langs = <String>{};
+    for (final chapter in chapters) {
+      if (chapter is! Map) continue;
+      final lang = chapter['language']?.toString();
+      if (lang != null && lang.isNotEmpty) langs.add(lang);
+    }
+    return langs.toList()..sort();
+  }
+
   Map<String, int> get chapterTypeCounts {
     final counts = {'man': 0, 'wn': 0};
     for (final chapter in chapters) {
@@ -579,6 +591,12 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
       result = result.where((chapter) {
         if (chapter is! Map) return false;
         return chapter['createdBy']?.toString() == _selectedChapterSource;
+      }).toList();
+    }
+    if (_selectedChapterLanguage != null && _selectedChapterLanguage!.isNotEmpty) {
+      result = result.where((chapter) {
+        if (chapter is! Map) return false;
+        return chapter['language']?.toString() == _selectedChapterLanguage;
       }).toList();
     }
     if (_searchQuery.isNotEmpty) {
@@ -621,6 +639,15 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   void _onChapterSourceChanged(String? source) {
     setState(() {
       _selectedChapterSource = source;
+      _selectedChapterLanguage = null;
+      _currentPage = 0;
+    });
+  }
+
+  void _onChapterLanguageChanged(String? lang) {
+    setState(() {
+      _selectedChapterLanguage = lang;
+      _selectedChapterSource = null;
       _currentPage = 0;
     });
   }
@@ -629,6 +656,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     setState(() {
       _selectedChapterType = type;
       _selectedChapterSource = null;
+      _selectedChapterLanguage = null;
       _currentPage = 0;
     });
   }
@@ -794,12 +822,16 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
         children: [
           Icon(icon, size: 14, color: badgeColor),
           const SizedBox(width: 5),
-          Text(
-            text,
-            style: TextStyle(
-              color: badgeColor,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: badgeColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -1361,9 +1393,95 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
           child: Text(
             '${filteredGroupedChapters.length} nhóm chương · '
                 '${_totalPages == 0 ? 0 : _currentPage + 1}/$_totalPages trang',
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+            ),
+          ),
+        if (chapterLanguages.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(
+              height: controlHeight,
+              child: Container(
+                height: controlHeight,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outline,
+                    width: 1,
+                  ),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: DropdownButtonHideUnderline(
+                child: DropdownButton<String?>(
+                  value: _selectedChapterLanguage,
+                  isExpanded: true,
+                  isDense: true,
+                  itemHeight: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  borderRadius: BorderRadius.circular(8),
+                  hint: const Text(
+                    'Lọc theo ngôn ngữ',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  selectedItemBuilder: (context) {
+                    return [
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Tất cả ngôn ngữ',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      ...chapterLanguages.map(
+                            (lang) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            languageFlagIcon(lang, size: 16),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                languageLabel(lang),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ];
+                  },
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        'Tất cả ngôn ngữ',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ...chapterLanguages.map(
+                          (lang) => DropdownMenuItem<String?>(
+                        value: lang,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            languageFlagIcon(lang, size: 16),
+                            const SizedBox(width: 6),
+                            Text(
+                              languageLabel(lang),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: _onChapterLanguageChanged,
+                ),
+              ),
+            ),
           ),
         ),
+        ],
+        const SizedBox(height: 5),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SizedBox(
@@ -1643,16 +1761,6 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              '${sourceChapters.length} bản'
-                                  '${authorNames.isNotEmpty ? ' · ${authorNames.length} nhóm dịch' : ''}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -1668,6 +1776,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                             ? _chapterCommentCounts[(chapterId as num).toInt()] ?? 0
                             : 0;
                         final author = chapter['author']?.toString().trim() ?? '';
+                        final chapterLang = chapter['language']?.toString();
 
                         return Column(
                           children: [
@@ -1685,14 +1794,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                                 horizontal: 14,
                                 vertical: 2,
                               ),
-                              leading: Icon(
-                                isRead
-                                    ? Icons.check_circle
-                                    : Icons.menu_book_rounded,
-                                color: isRead
-                                    ? Colors.green
-                                    : Theme.of(context).colorScheme.primary,
-                              ),
+                              leading: languageFlagIcon(chapterLang, size: 20),
                               title: Text(
                                 chapter['title']?.toString() ??
                                     'Không có tiêu đề',
@@ -1716,7 +1818,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                                 children: [
                                   if (author.isNotEmpty)
                                     Text(
-                                      'Nhóm dịch: $author',
+                                      '$author',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: Theme.of(context)

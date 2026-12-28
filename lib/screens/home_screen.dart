@@ -42,6 +42,7 @@ class _HomePageState extends State<HomePage> with RouteAware {
   List<Map<String, dynamic>> _downloadedStories = [];
   bool _loadingDownloadedStories = false;
   String _offlineKeyword = '';
+
   bool get isOffline => OfflineModeService.isOffline.value;
   @override
   void initState() {

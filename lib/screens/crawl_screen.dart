@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../models/metadata_provider.dart';
 import '../services/crawl_service.dart';
+import '../widget/language_flag.dart';
 
 class CrawlScreen extends StatefulWidget {
   final int userId;
@@ -1404,20 +1405,6 @@ class _CrawlScreenState extends State<CrawlScreen> {
     return langs.toList()..sort();
   }
 
-  String _languageLabel(String? lang) {
-    switch (lang) {
-      case 'en':
-        return 'Tiếng Anh';
-      case 'vi':
-        return 'Tiếng Việt';
-      case null:
-      case '':
-        return 'Không rõ';
-      default:
-        return lang.toUpperCase();
-    }
-  }
-
   Widget _buildLanguageFilter() {
     final langs = _getAvailableLanguages();
     if (langs.isEmpty) return const SizedBox.shrink();
@@ -1463,7 +1450,14 @@ class _CrawlScreenState extends State<CrawlScreen> {
                   ),
                   for (final lang in langs)
                     FilterChip(
-                      label: Text(_languageLabel(lang)),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          languageFlagIcon(lang, size: 14),
+                          const SizedBox(width: 6),
+                          Text(languageLabel(lang)),
+                        ],
+                      ),
                       selected: _languageFilter == lang,
                       onSelected: loading || importing
                           ? null
@@ -1479,13 +1473,20 @@ class _CrawlScreenState extends State<CrawlScreen> {
               if (_languageFilter != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Đang hiển thị: ${_languageLabel(_languageFilter)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey[700],
-                      fontStyle: FontStyle.italic,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      languageFlagIcon(_languageFilter, size: 14),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Đang hiển thị: ${languageLabel(_languageFilter)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[700],
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],
@@ -2605,13 +2606,20 @@ class _CrawlScreenState extends State<CrawlScreen> {
             ),
           ),
           if (chapter['language']?.toString().isNotEmpty == true)
-            Text(
-              'Ngôn ngữ: ${_languageLabel(chapter['language'])}',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.grey[500],
-                fontStyle: FontStyle.italic,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                languageFlagIcon(chapter['language'], size: 12),
+                const SizedBox(width: 4),
+                Text(
+                  languageLabel(chapter['language']),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey[500],
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
             ),
         ],
       ),
@@ -2676,13 +2684,20 @@ class _CrawlScreenState extends State<CrawlScreen> {
               ),
             ),
           if (language.isNotEmpty)
-            Text(
-              'Ngôn ngữ: ${_languageLabel(language)}',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.grey[500],
-                fontStyle: FontStyle.italic,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                languageFlagIcon(language, size: 12),
+                const SizedBox(width: 4),
+                Text(
+                  languageLabel(language),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey[500],
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
             ),
         ],
       ),

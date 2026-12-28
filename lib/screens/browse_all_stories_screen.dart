@@ -4,11 +4,14 @@ import 'package:novel_app/config/api_config.dart';
 import 'package:novel_app/screens/story_detail_screen.dart';
 import 'package:novel_app/services/cover_cache_manager.dart';
 import 'package:novel_app/services/story_fetcher.dart';
+
 class BrowseAllStoriesScreen extends StatefulWidget {
   const BrowseAllStoriesScreen({super.key});
+
   @override
   State<BrowseAllStoriesScreen> createState() => _BrowseAllStoriesScreenState();
 }
+
 class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
   final ScrollController _scrollController = ScrollController();
   final StoryFetcher _storyFetcher = StoryFetcher();
@@ -17,23 +20,27 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
   bool _hasMore = true;
   bool _initialLoading = true;
   String? _errorMessage;
+
   // Spring Data PageRequest đánh số trang từ 0.
   int _page = 0;
   int? _totalStories;
   final Set<int> _loadedStoryIds = {};
   final List<Map<String, dynamic>> _allStories = [];
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
     _loadStoriesPage(0);
   }
+
   @override
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
   }
+
   void _onScroll() {
     if (!_scrollController.hasClients || !_hasMore || _isLoading) {
       return;
@@ -42,6 +49,7 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
       _loadStoriesPage(_page + 1);
     }
   }
+
   Future<void> _loadStoriesPage(int page) async {
     if (_isLoading || !_hasMore) return;
     setState(() {
@@ -85,6 +93,7 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
       }
     }
   }
+
   void _retryLoading() {
     if (_isLoading) return;
     if (_allStories.isEmpty) {
@@ -95,6 +104,7 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
       _loadStoriesPage(_page + 1);
     }
   }
+
   void _onStoryTap(Map<String, dynamic> story) {
     final id = int.tryParse('${story['id']}');
     if (id == null) return;
@@ -103,6 +113,7 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
       MaterialPageRoute(builder: (_) => StoryDetailScreen(storyId: id)),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -128,6 +139,7 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
       body: _buildBody(),
     );
   }
+
   Widget _buildBody() {
     if (_initialLoading && _allStories.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -206,13 +218,12 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
       },
     );
   }
+
   Widget _buildStoryItem(Map<String, dynamic> story) {
     final title = story['title']?.toString() ?? 'Chưa có tên';
     final rawCover = story['coverUrl']?.toString() ?? '';
     final cover = rawCover.trim();
-    final imageUrl = cover.isEmpty
-        ? ''
-        : '${ApiConfig.coverImage}/$cover';
+    final imageUrl = cover.isEmpty ? '' : '${ApiConfig.coverImage}/$cover';
     final creator = story['createdByName']?.toString().trim();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -237,17 +248,19 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
                 ),
         ),
         title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: creator != null && creator.isNotEmpty
-            ? Text(
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (creator != null && creator.isNotEmpty)
+              Text(
                 'Người crawl: $creator',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey.shade600,
-                ),
-              )
-            : null,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
+          ],
+        ),
         onTap: () => _onStoryTap(story),
       ),
     );
