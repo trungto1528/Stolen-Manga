@@ -991,7 +991,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
           : null;
       final ownerId = (c['userId'] as num?)?.toInt();
       final isOwner = ownerId != null && ownerId == currentLoggedInUserId();
-      final username = c['username'] ?? c['displayName'] ?? 'Người dùng';
+      final username = c['displayName'] ?? 'Người dùng';
       final content = c['content'] ?? '';
       final created = c['createdAt'] ?? '';
       final formattedDate = _formatCommentDate(created);
