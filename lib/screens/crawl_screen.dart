@@ -408,7 +408,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar('Lỗi tải danh sách website: $e');
+      _showSnackBar('Lỗi tải danh sách website');
     } finally {
       if (mounted) {
         setState(() {
@@ -479,7 +479,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar('Lỗi tìm truyện: $e');
+      _showSnackBar('Lỗi tìm truyện');
     } finally {
       if (mounted) {
         setState(() {
@@ -533,7 +533,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       setState(() {
         _searchLoadingMore = false;
       });
-      _showSnackBar('Lỗi tải thêm kết quả: $e');
+      _showSnackBar('Lỗi tải thêm kết quả');
     }
   }
 
@@ -652,7 +652,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
     } catch (e) {
       if (!mounted) return;
       print('[CrawlScreen][selectSearchResult] Loi: $e');
-      _showSnackBar('Loi tim: $e');
+      _showSnackBar('Lỗi tìm');
       await _fetchChapters(
         url,
         preCrawledData: preCrawledData,
@@ -743,7 +743,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar('Loi lay chuong tu website: $e');
+      _showSnackBar('Lỗi lấy chương');
     }
   }
 
@@ -856,7 +856,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       healthResult = await crawlService.healthCheck();
     } catch (e) {
       if (!mounted) return;
-      _showSnackBar('Lỗi kiểm tra sức khỏe: $e');
+      _showSnackBar('Lỗi kiểm tra sức khỏe');
       return;
     }
 
@@ -953,7 +953,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
                                             SnackBar(
                                                 content:
                                                     Text(
-                                                        'Lỗi refresh cookie: $e')),
+                                                        'Lỗi refresh cookie')),
                                           );
                                         }
                                       },
@@ -982,7 +982,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
                     } catch (e) {
                       if (!dialogContext.mounted) return;
                       ScaffoldMessenger.of(dialogContext).showSnackBar(
-                        SnackBar(content: Text('Lỗi refresh: $e')),
+                        SnackBar(content: Text('Lỗi refresh')),
                       );
                     }
                   },
@@ -1172,7 +1172,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       _showProgressSheet(taskId);
     } catch (e) {
       if (mounted) {
-        _showSnackBar('Lỗi Import: $e');
+        _showSnackBar('Lỗi import');
       }
     } finally {
       if (mounted) {
@@ -1245,7 +1245,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
               Navigator.pop(sheetContext);
               _showSnackBar('Đã gửi yêu cầu dừng.');
             } catch (e) {
-              _showSnackBar('Lỗi hủy task: $e');
+              _showSnackBar('Lỗi hủy task');
             }
           },
           onClose: () {
@@ -2869,7 +2869,7 @@ class _AllTasksSheetContentState extends State<_AllTasksSheetContent> {
 
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Lỗi hủy task: $e')));
+      ).showSnackBar(SnackBar(content: Text('Lỗi hủy task')));
     }
   }
 
@@ -2884,7 +2884,7 @@ class _AllTasksSheetContentState extends State<_AllTasksSheetContent> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Lỗi tải tiến độ: $_error'),
+            Text('Lỗi tải tiến độ'),
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: _refreshTasks,
@@ -3488,7 +3488,7 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
     if (_error != null && _task == null) {
       return SizedBox(
         height: 220,
-        child: Center(child: Text('Lỗi tải tiến độ: $_error')),
+        child: Center(child: Text('Lỗi tải tiến độ')),
       );
     }
 
