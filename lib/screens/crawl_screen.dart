@@ -53,6 +53,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
   bool searching = false;
   bool importing = false;
   bool loadingWebsites = false;
+  bool _hasSearched = false;
 
   /// Lọc chapter theo ngôn ngữ: null = tất cả, "en", "vi", ...
   String? _languageFilter;
@@ -446,6 +447,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       _selectedStoryId = null;
       _createNewStory = true;
       chapterRangeController.clear();
+      _hasSearched = true;
       // Reset pagination state
       _searchCursor = null;
       _searchCurrentPage = 1;
@@ -870,7 +872,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Sức khỏe crawler'),
+              title: const Text('Heo chếch (Health check)'),
               content: SizedBox(
                 width: double.maxFinite,
                 child: crawlers.isEmpty
@@ -1282,11 +1284,14 @@ class _CrawlScreenState extends State<CrawlScreen> {
     }
 
     if (searchResults.isEmpty) {
-      return const Expanded(
-        child: Center(child: Text('Nhập tên truyện để tìm kiếm')),
+      return Expanded(
+        child: Center(
+          child: Text(
+            _hasSearched ? 'Không tìm thấy truyện' : 'Nhập tên truyện để tìm kiếm',
+          ),
+        ),
       );
     }
-
     return Expanded(
       child: Column(
         children: [
@@ -1729,18 +1734,6 @@ class _CrawlScreenState extends State<CrawlScreen> {
     );
   }
 
-  Widget _malCoverPlaceholder() {
-    return Container(
-      width: 90,
-      height: 130,
-      color: Colors.grey[300],
-      child: const Icon(
-        Icons.image_not_supported,
-        size: 30,
-        color: Colors.grey,
-      ),
-    );
-  }
 
   Widget _buildMalInfo() {
     final metadataInfo = data?['metadataInfo'] ?? data?['mangaDexInfo'];
@@ -2377,7 +2370,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 _buildMalMetadataRow(
                   icon: Icons.person_outline,
                   label: 'Tác giả',
-                  value: authors!,
+                  value: authors,
                 ),
               ],
 
@@ -3198,7 +3191,6 @@ class _StoryCoverWidget extends StatefulWidget {
 class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
   String _coverUrl = ''; // bắt đầu rỗng → hiển thị placeholder, load chậm sau
   bool _coverLoaded = false;
-  bool _coverIsLoading = false;
 
   @override
   void initState() {
@@ -3216,7 +3208,6 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
           setState(() {
             _coverUrl = widget.coverUrl;
             _coverLoaded = true;
-            _coverIsLoading = true;
           });
         });
       });
@@ -3226,7 +3217,6 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
         setState(() {
           _coverUrl = widget.coverUrl;
           _coverLoaded = true;
-          _coverIsLoading = true;
         });
       });
     }
