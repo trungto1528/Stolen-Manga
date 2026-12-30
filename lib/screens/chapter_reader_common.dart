@@ -892,7 +892,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
     for (final c in comments) {
       final id = (c['id'] as num).toInt();
       if (id == replyingToId) {
-        final name = c['username'] ?? c['displayName'] ?? 'Người dùng';
+        final name =c['displayName'] ?? 'Người dùng';
         return 'Trả lời $name...';
       }
     }
@@ -910,14 +910,13 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       Set<int> expandedParentIds,
       void Function(int) onToggleParent,
       ) {
-    // Bản tra cứu comment theo id và username của comment theo id.
+    // Bản tra cứu comment theo id và displayName của comment theo id.
     final Map<int, Map<String, dynamic>> byId = {};
     final Map<int, String> parentUsernameById = {};
     for (final comment in comments) {
       final id = (comment['id'] as num).toInt();
       byId[id] = comment;
-      final name =
-          comment['username'] ?? comment['displayName'] ?? 'Người dùng';
+      final name = comment['displayName'] ?? 'Người dùng';
       parentUsernameById[id] = name;
     }
 
@@ -976,7 +975,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
       if (parent == null) {
         return 'Trả lời Người dùng';
       }
-      final name = parent['username'] ?? parent['displayName'] ?? 'Người dùng';
+      final name = parent['displayName'] ?? 'Người dùng';
       final content = (parent['content'] as String?) ?? '';
       final shortContent = content.length > 50
           ? '${content.substring(0, 50)}...'
@@ -991,7 +990,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
           : null;
       final ownerId = (c['userId'] as num?)?.toInt();
       final isOwner = ownerId != null && ownerId == currentLoggedInUserId();
-      final username = c['displayName'] ?? 'Người dùng';
+      final displayName = c['displayName'] ?? 'Người dùng';
       final content = c['content'] ?? '';
       final created = c['createdAt'] ?? '';
       final formattedDate = _formatCommentDate(created);
@@ -1019,7 +1018,7 @@ abstract class ChapterReaderScreenStateBase<T extends StatefulWidget>
                     : null,
               ),
               title: Text(
-                username,
+                displayName,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Column(
