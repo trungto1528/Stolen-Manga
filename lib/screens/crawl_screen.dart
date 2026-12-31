@@ -581,6 +581,7 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
       data = null;
       comickMetadata = null;
       sourceInfo = null;
+      _slideController.reset();
       _selectedStoryId = null;
       _createNewStory = true;
       chapterRangeController.clear();
@@ -1770,115 +1771,126 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
     final allTitlesByLocale =
     _parseAllTitlesByLocale(metadataInfo['allTitles']);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 14),
-        const Divider(height: 1),
-        if ((metadataInfo['japaneseTitle']?.toString() ?? '').isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _buildMalMetadataRow(
-            icon: Icons.translate,
-            label: 'Japanese Title',
-            value: metadataInfo['japaneseTitle'].toString(),
-          ),
-        ],
-        if (authors.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          _buildMalMetadataRow(
-            icon: Icons.person_outline,
-            label: 'Authors',
-            value: authors,
-          ),
-        ],
-        if (type.isNotEmpty || status.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+    return Padding(
+      // Card metadata cần thụt vào so với mép màn hình giống card tên/ảnh bìa.
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (type.isNotEmpty)
-                _buildMalBadge(icon: Icons.category_outlined, text: type),
-              if (status.isNotEmpty)
-                _buildMalBadge(
-                  icon: Icons.check_circle_outline,
-                  text: status,
-                  color: status.toLowerCase() == 'finished'
-                      ? Colors.green
-                      : null,
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+              if ((metadataInfo['japaneseTitle']?.toString() ?? '').isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildMalMetadataRow(
+                  icon: Icons.translate,
+                  label: 'Japanese Title',
+                  value: metadataInfo['japaneseTitle'].toString(),
                 ),
+              ],
+              if (authors.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _buildMalMetadataRow(
+                  icon: Icons.person_outline,
+                  label: 'Authors',
+                  value: authors,
+                ),
+              ],
+              if (type.isNotEmpty || status.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (type.isNotEmpty)
+                      _buildMalBadge(icon: Icons.category_outlined, text: type),
+                    if (status.isNotEmpty)
+                      _buildMalBadge(
+                        icon: Icons.check_circle_outline,
+                        text: status,
+                        color: status.toLowerCase() == 'finished'
+                            ? Colors.green
+                            : null,
+                      ),
+                  ],
+                ),
+              ],
+              if (genres.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _buildMalSectionTitle(
+                  icon: Icons.local_offer_outlined,
+                  title: 'Genres',
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: genres.map((genre) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        genre,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+              if (metadataId.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  '$providerLabel ID: $metadataId',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                ),
+              ],
+              if (allTitlesByLocale.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  initiallyExpanded: false,
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  title: _buildMalSectionTitle(
+                    icon: Icons.title,
+                    title: 'Tất cả tên',
+                  ),
+                  children: [
+                    ...allTitlesByLocale.entries.expand((entry) {
+                      final label = _localeLabel(entry.key);
+                      return entry.value.map(
+                            (value) => Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 4),
+                          child: _buildMalMetadataRow(
+                            icon: Icons.title,
+                            label: label,
+                            value: value,
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ],
             ],
           ),
-        ],
-        if (genres.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          _buildMalSectionTitle(
-            icon: Icons.local_offer_outlined,
-            title: 'Genres',
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            children: genres.map((genre) {
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  genre,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSecondaryContainer,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-        if (metadataId.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Text(
-            '$providerLabel ID: $metadataId',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-          ),
-        ],
-        if (allTitlesByLocale.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          ExpansionTile(
-            initiallyExpanded: false,
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: EdgeInsets.zero,
-            title: _buildMalSectionTitle(
-              icon: Icons.title,
-              title: 'Tất cả tên',
-            ),
-            children: [
-              ...allTitlesByLocale.entries.expand((entry) {
-                final label = _localeLabel(entry.key);
-                return entry.value.map(
-                      (value) => Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 4),
-                    child: _buildMalMetadataRow(
-                      icon: Icons.title,
-                      label: label,
-                      value: value,
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 
@@ -1888,12 +1900,38 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
 
   /// Hien thi thong tin Story tu website nguon va metadata bo sung trong cung mot card.
   /// Metadata chi mang tinh tham khao, khong thay the du lieu cua Story.
+  /// Card phía trên chỉ chứa tên, ảnh bìa và mô tả.
+  /// Card thông tin chi tiết của Metadata luôn được hiển thị riêng bên dưới.
   Widget _buildStoryHeader() {
-    if (sourceInfo != null) return _buildSourceInfoCard();
-    if (comickMetadata != null) return _buildMalInfo();
+    if (sourceInfo != null && comickMetadata != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSlidingHeader(),
+          _buildMalInfo(),
+        ],
+      );
+    }
+
+    if (sourceInfo != null) {
+      return _buildSourceInfoCard();
+    }
+
+    if (comickMetadata != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: _buildComickCard(),
+          ),
+          _buildMalInfo(),
+        ],
+      );
+    }
+
     return _buildSourceFallbackHeader();
   }
-
   Widget _buildSlidingHeader() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -1903,58 +1941,73 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
           final showComick = _slideAnimation.value >= 0.5;
           final width = MediaQuery.of(context).size.width;
 
-          return Stack(
-            clipBehavior: Clip.none,
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Transform.translate(
-                offset: Offset(-_slideAnimation.value * width, 0),
-                child: Opacity(
-                  opacity: 1.0 - _slideAnimation.value,
-                  child: IgnorePointer(
-                    ignoring: showComick,
-                    child: _buildSourceCard(),
-                  ),
+              // Card tên, cover và mô tả.
+              // Hai card trượt ngang để chuyển đổi giữa Source và Comick.
+              ClipRect(
+                child: Stack(
+                  children: [
+                    Transform.translate(
+                      offset: Offset(-_slideAnimation.value * width, 0),
+                      child: Opacity(
+                        opacity: 1.0 - _slideAnimation.value,
+                        child: IgnorePointer(
+                          ignoring: showComick,
+                          child: _buildSourceCard(),
+                        ),
+                      ),
+                    ),
+                    Transform.translate(
+                      offset: Offset(
+                        (1.0 - _slideAnimation.value) * width,
+                        0,
+                      ),
+                      child: Opacity(
+                        opacity: _slideAnimation.value,
+                        child: IgnorePointer(
+                          ignoring: !showComick,
+                          child: _buildComickCard(),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Transform.translate(
-                offset: Offset((1.0 - _slideAnimation.value) * width, 0),
-                child: Opacity(
-                  opacity: _slideAnimation.value,
-                  child: IgnorePointer(
-                    ignoring: !showComick,
-                    child: _buildComickCard(),
+
+              // Nút chuyển đổi nằm bên dưới card, không còn nổi đè nội dung.
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () {
+                    if (_slideController.isAnimating) return;
+
+                    if (showComick) {
+                      _slideController.reverse();
+                    } else {
+                      _slideController.forward();
+                    }
+                  },
+                  icon: Icon(
+                    showComick
+                        ? Icons.chevron_left
+                        : Icons.chevron_right,
+                    size: 18,
                   ),
-                ),
-              ),
-              // Nút điều hướng luôn nằm trên cùng, không phụ thuộc nội dung card.
-              Positioned(
-                top: 10,
-                right: 10,
-                child: Material(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  shape: const CircleBorder(),
-                  elevation: 2,
-                  child: IconButton(
-                    tooltip: showComick
-                        ? 'Quay lại thông tin website nguồn'
-                        : 'Xem metadata Comick',
-                    icon: Icon(
-                      showComick ? Icons.chevron_left : Icons.chevron_right,
-                      size: 28,
+                  label: Text(
+                    showComick ? 'Source' : 'Comick',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
                     ),
-                    color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 44,
-                      height: 44,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: () {
-                      if (showComick) {
-                        _slideController.reverse();
-                      } else {
-                        _slideController.forward();
-                      }
-                    },
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
                   ),
                 ),
               ),
@@ -1964,17 +2017,89 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
       ),
     );
   }
-
   Widget _buildSourceCard() {
     if (sourceInfo == null) return const SizedBox.shrink();
-
     return _buildSourceInfoCard();
   }
 
+  /// Card tóm tắt Metadata Comick: tên, cover và mô tả.
+  /// Không đưa genres/authors/status vào đây vì chúng nằm ở card bên dưới.
   Widget _buildComickCard() {
-    // Dùng cùng một card Metadata chi tiết, không render thêm một bản
-    // Comick rút gọn song song với _buildMalInfo().
-    return _buildMalInfo();
+    final metadata = comickMetadata;
+    if (metadata == null) return const SizedBox.shrink();
+
+    final title = (metadata['title'] ?? metadata['name'] ?? '')
+        .toString()
+        .trim();
+    final cover = (metadata['cover'] ??
+        metadata['coverUrl'] ??
+        metadata['image'] ??
+        metadata['thumbnail'] ??
+        '')
+        .toString()
+        .trim();
+    final description = (metadata['description'] ??
+        metadata['desc'] ??
+        metadata['synopsis'] ??
+        '')
+        .toString()
+        .trim();
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: Colors.deepPurple[50],
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: cover.isNotEmpty
+                  ? Image.network(
+                cover,
+                width: 90,
+                height: 130,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _storyCoverPlaceholder(),
+              )
+                  : _storyCoverPlaceholder(),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title.isEmpty ? 'Không có tiêu đề' : title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      height: 1.25,
+                    ),
+                  ),
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      description,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey[800],
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildSourceFallbackHeader() {
@@ -2121,7 +2246,6 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
                   ),
                 ],
               ),
-              if (comickMetadata != null) _buildMalInfo(),
             ],
           ),
         ),
