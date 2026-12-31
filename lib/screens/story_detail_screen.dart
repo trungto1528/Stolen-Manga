@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:novel_app/config/api_config.dart';
 import 'package:novel_app/models/User.dart';
 import 'package:novel_app/models/metadata_provider.dart';
+import 'package:novel_app/models/Metadata.dart';
 import 'package:novel_app/offline/service/offline_entry_service.dart';
 import 'package:novel_app/offline/service/offline_mode_service.dart';
 import 'package:novel_app/offline/service/story_download_service.dart';
@@ -698,7 +699,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   // ============================================================
   // STORY INFORMATION
   // ============================================================
-  Widget _buildStoryCover() {
+  Widget _buildStoryCover({String? coverUrl}) {
     if (_isOffline) {
       final file = _offlineCover;
       if (file == null) {
@@ -720,8 +721,15 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
         ),
       );
     }
-    final coverUrl = story['coverUrl'] ?? '';
-    final imageUrl = '${ApiConfig.coverImage}/$coverUrl';
+    final url = (coverUrl ?? story['coverUrl'] ?? '').toString();
+    final imageUrl = url.isNotEmpty ? '${ApiConfig.coverImage}/$url' : '';
+    if (imageUrl.isEmpty) {
+      return const SizedBox(
+        width: 120,
+        height: 180,
+        child: Icon(Icons.book, size: 48),
+      );
+    }
     return CachedNetworkImage(
       imageUrl: imageUrl,
       height: 180,
@@ -963,6 +971,110 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final hasProviderMetadata = providerLabel.isNotEmpty || malId.isNotEmpty;
 
+    // Extract metadata from new 'metadata' field (backend MetadataDTO)
+    final metadataJson = story['metadata'];
+    final Metadata? metadata = metadataJson is Map
+        ? Metadata.fromJson(Map<String, dynamic>.from(metadataJson))
+        : null;
+
+    // Merge metadata info with existing information
+    String getMetadataInfo(String key) {
+      if (metadata == null) return '';
+      switch (key) {
+        case 'title':
+          return metadata.title ?? '';
+        case 'description':
+          return metadata.description ?? '';
+        case 'author':
+          return metadata.author ?? '';
+        case 'coverUrl':
+          return metadata.coverUrl ?? '';
+        case 'status':
+          return metadata.status ?? '';
+        case 'provider':
+          return metadata.provider ?? '';
+        case 'providerId':
+          return metadata.providerId ?? '';
+        case 'providerUrl':
+          return metadata.providerUrl ?? '';
+        case 'genres':
+          return metadata.genres ?? '';
+        case 'altTitles':
+          return metadata.altTitles ?? '';
+        case 'type':
+          return metadata.type ?? '';
+        case 'year':
+          return metadata.year?.toString() ?? '';
+        case 'country':
+          return metadata.country ?? '';
+        case 'mediaType':
+          return metadata.mediaType ?? '';
+        case 'contentRating':
+          return metadata.contentRating ?? '';
+        case 'externalIds':
+          return metadata.externalIds ?? '';
+        case 'chapterCount':
+          return metadata.chapterCount?.toString() ?? '';
+        case 'lastChapter':
+          return metadata.lastChapter ?? '';
+        case 'rating':
+          return metadata.rating?.toString() ?? '';
+      }
+      return '';
+    }
+
+    // Use metadata field values as fallback for display
+    final metadataTitle = getMetadataInfo('title');
+    final metadataDescription = getMetadataInfo('description');
+    final metadataAuthor = getMetadataInfo('author');
+    final metadataCoverUrl = getMetadataInfo('coverUrl');
+    final metadataStatus = getMetadataInfo('status');
+    final metadataProvider = getMetadataInfo('provider');
+    final metadataProviderId = getMetadataInfo('providerId');
+    final metadataProviderUrl = getMetadataInfo('providerUrl');
+    final metadataGenres = getMetadataInfo('genres');
+    final metadataAltTitles = getMetadataInfo('altTitles');
+    final metadataType = getMetadataInfo('type');
+    final metadataYear = getMetadataInfo('year');
+    final metadataCountry = getMetadataInfo('country');
+    final metadataMediaType = getMetadataInfo('mediaType');
+    final metadataContentRating = getMetadataInfo('contentRating');
+    final metadataExternalIds = getMetadataInfo('externalIds');
+    final metadataChapterCount = getMetadataInfo('chapterCount');
+    final metadataLastChapter = getMetadataInfo('lastChapter');
+    final metadataRating = getMetadataInfo('rating');
+
+    // Merge with existing information values
+    final mergedAuthors = authors.isNotEmpty ? authors : metadataAuthor;
+    final mergedType = type.isNotEmpty ? type : metadataType;
+    final mergedStatus = status.isNotEmpty ? status : metadataStatus;
+    // genres from information is List<String>, metadataGenres is String
+    final mergedGenres = genres.isNotEmpty
+        ? genres
+        : (metadataGenres.isNotEmpty
+            ? metadataGenres.split(RegExp(r'[,;，；]')).map((g) => g.trim()).where((g) => g.isNotEmpty).toList()
+            : <String>[]);
+    final mergedSynonyms = synonyms.isNotEmpty ? synonyms : metadataAltTitles;
+    final mergedEnglishTitle = englishTitle.isNotEmpty ? englishTitle : '';
+    final mergedJapaneseTitle = japaneseTitle.isNotEmpty ? japaneseTitle : '';
+    final mergedMalId = malId.isNotEmpty ? malId : metadataProviderId;
+    final mergedMalUrl = malUrl.isNotEmpty ? malUrl : metadataProviderUrl;
+    final mergedSource = source.isNotEmpty ? source : metadataProvider;
+    final mergedRating = score.isNotEmpty ? score : metadataRating;
+
+    // Detect provider from metadata field
+    MetadataProvider? mergedDetectedProvider = detectedProvider;
+    if (mergedDetectedProvider == null && metadata?.provider != null) {
+      mergedDetectedProvider =
+          MetadataProviderDisplay.fromValue(metadata!.provider);
+    }
+    mergedDetectedProvider ??= MetadataProviderDisplay.fromValue(mergedSource);
+    final mergedProviderLabel =
+        mergedDetectedProvider?.label ?? (mergedSource.isNotEmpty ? mergedSource : '');
+    final mergedProviderColor = mergedDetectedProvider?.badgeColor ?? Colors.blue;
+    final mergedHasProviderMetadata =
+        mergedProviderLabel.isNotEmpty || mergedMalId.isNotEmpty;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       child: Card(
@@ -982,10 +1094,10 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Nguồn dữ liệu và điểm đánh giá luôn nằm trên cùng một hàng.
-                if (hasProviderMetadata || score.isNotEmpty)
+                if (mergedHasProviderMetadata || mergedRating.isNotEmpty)
                   Row(
                     children: [
-                      if (hasProviderMetadata)
+                      if (mergedHasProviderMetadata)
                         Flexible(
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -993,17 +1105,17 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: providerColor.withValues(alpha: 0.12),
+                              color: mergedProviderColor.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              providerLabel.isNotEmpty
-                                  ? providerLabel
+                              mergedProviderLabel.isNotEmpty
+                                  ? mergedProviderLabel
                                   : 'Thông tin nguồn',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: providerColor,
+                                color: mergedProviderColor,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1011,7 +1123,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                           ),
                         ),
                       const Spacer(),
-                      if (score.isNotEmpty)
+                      if (mergedRating.isNotEmpty)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -1031,7 +1143,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                score,
+                                mergedRating,
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -1042,42 +1154,42 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                         ),
                     ],
                   ),
-                if (authors.isNotEmpty) ...[
-                  if (hasProviderMetadata || score.isNotEmpty)
+                if (mergedAuthors.isNotEmpty) ...[
+                  if (mergedHasProviderMetadata || mergedRating.isNotEmpty)
                     const SizedBox(height: 16),
                   _buildMalMetadataRow(
                     icon: Icons.person_outline_rounded,
                     label: 'Tác giả',
-                    value: authors,
+                    value: mergedAuthors,
                   ),
                 ],
-                if (type.isNotEmpty || status.isNotEmpty) ...[
-                  if (authors.isNotEmpty ||
-                      hasProviderMetadata ||
-                      score.isNotEmpty)
+                if (mergedType.isNotEmpty || mergedStatus.isNotEmpty) ...[
+                  if (mergedAuthors.isNotEmpty ||
+                      mergedHasProviderMetadata ||
+                      mergedRating.isNotEmpty)
                     const SizedBox(height: 14),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      if (type.isNotEmpty)
+                      if (mergedType.isNotEmpty)
                         _buildMalBadge(
                           icon: Icons.category_outlined,
-                          text: type,
+                          text: mergedType,
                           color: colorScheme.primary,
                         ),
-                      if (status.isNotEmpty)
+                      if (mergedStatus.isNotEmpty)
                         _buildMalBadge(
                           icon: Icons.check_circle_outline_rounded,
-                          text: status,
-                          color: status.toLowerCase() == 'finished'
+                          text: mergedStatus,
+                          color: mergedStatus.toLowerCase() == 'finished'
                               ? Colors.green
                               : colorScheme.secondary,
                         ),
                     ],
                   ),
                 ],
-                if (genres.isNotEmpty) ...[
+                if (mergedGenres.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   _buildMalSectionTitle(
                     icon: Icons.local_offer_outlined,
@@ -1109,9 +1221,9 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     }).toList(),
                   ),
                 ],
-                if (malId.isNotEmpty ||
-                    source.isNotEmpty ||
-                    malUrl.isNotEmpty) ...[
+                if (mergedMalId.isNotEmpty ||
+                    mergedSource.isNotEmpty ||
+                    mergedMalUrl.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   Divider(height: 1, color: colorScheme.outlineVariant),
                   const SizedBox(height: 14),
@@ -1125,17 +1237,17 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (malId.isNotEmpty)
+                      if (mergedMalId.isNotEmpty)
                         _buildMalBadge(
                           icon: Icons.tag_rounded,
-                          text: 'ID ${providerLabel.isNotEmpty ? providerLabel : 'nguồn'}: $malId',
-                          color: providerColor,
+                          text: 'ID ${mergedProviderLabel.isNotEmpty ? mergedProviderLabel : 'nguồn'}: $mergedMalId',
+                          color: mergedProviderColor,
                         ),
-                      if (malUrl.isNotEmpty)
+                      if (mergedMalUrl.isNotEmpty)
                         FilledButton.tonalIcon(
                           onPressed: () => _copyMetadataUrl(
-                            malUrl,
-                            providerLabel,
+                            mergedMalUrl,
+                            mergedProviderLabel,
                           ),
                           icon: const Icon(Icons.copy_rounded, size: 16),
                           label: const Text('Sao chép link'),
@@ -1191,6 +1303,23 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   }
 
   Widget _buildStoryInformationContent() {
+    // Extract metadata from new 'metadata' field (backend MetadataDTO)
+    final metadataJson = story['metadata'];
+    final Metadata? metadata = metadataJson is Map
+        ? Metadata.fromJson(Map<String, dynamic>.from(metadataJson))
+        : null;
+
+    // Use metadata as fallback for title, description, cover
+    final displayTitle = story['title']?.toString().isNotEmpty == true
+        ? story['title']?.toString() ?? ''
+        : (metadata?.title ?? '');
+    final displayDescription = story['description']?.toString().isNotEmpty == true
+        ? story['description']?.toString() ?? ''
+        : (metadata?.description ?? '');
+    final displayCoverUrl = _isOffline ? null : (story['coverUrl']?.toString().isNotEmpty == true
+        ? story['coverUrl']?.toString() ?? ''
+        : (metadata?.coverUrl ?? ''));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1201,7 +1330,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: _buildStoryCover(),
+                child: _buildStoryCover(coverUrl: displayCoverUrl),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -1209,7 +1338,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      story['title']?.toString() ?? '',
+                      displayTitle,
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
@@ -1235,7 +1364,7 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: ExpandableText(text: story['description']?.toString() ?? ''),
+          child: ExpandableText(text: displayDescription),
         ),
         _buildInformation(),
       ],

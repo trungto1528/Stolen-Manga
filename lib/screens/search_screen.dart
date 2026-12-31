@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:novel_app/models/Story.dart';
-import 'package:novel_app/screens/story_detail_screen.dart';
+import 'package:novel_app/models/MetadataSearchResponse.dart';
+import 'package:novel_app/screens/metadata_detail_screen.dart';
 import 'package:novel_app/services/cover_cache_manager.dart';
 import 'package:novel_app/services/story_fetcher.dart';
 
@@ -22,7 +22,6 @@ const List<String> _kGenreList = [
   'Combat Sports',
   'Comedy',
   'Crossdressing',
-  'Delinquents',
   'Detective',
   'Demons',
   'Drama',
@@ -118,7 +117,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Timer? _debounce;
 
-  List<Story> stories = [];
+  MetadataSearchResponse? searchResponse;
   final Set<String> selectedGenres = <String>{};
 
   bool isLoading = false;
@@ -161,7 +160,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted) return;
 
       setState(() {
-        stories = [];
+        searchResponse = null;
         isLoading = false;
       });
 
@@ -173,7 +172,7 @@ class _SearchScreenState extends State<SearchScreen> {
     });
 
     try {
-      final data = await StoryFetcher().search(
+      final response = await StoryFetcher().searchMetadata(
         searchByAuthor ? '' : searchKeyword,
         genres: hasGenres ? selectedGenres.toList() : null,
         author: searchByAuthor ? searchKeyword : null,
@@ -182,14 +181,14 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted || requestId != _searchRequestId) return;
 
       setState(() {
-        stories = data.map<Story>((e) => Story.fromJson(e)).toList();
+        searchResponse = response;
         isLoading = false;
       });
     } catch (e) {
       if (!mounted || requestId != _searchRequestId) return;
 
       setState(() {
-        stories = [];
+        searchResponse = null;
         isLoading = false;
       });
 
@@ -255,7 +254,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
             final filteredGenres = _kGenreList
                 .where(
-                  (genre) => genre.toLowerCase().contains(filter.toLowerCase()),
+                  (genre) =>
+                      genre.toLowerCase().contains(filter.toLowerCase()),
                 )
                 .toList();
 
@@ -675,9 +675,7 @@ class _SearchScreenState extends State<SearchScreen> {
               Icon(
                 Icons.menu_book_outlined,
                 size: 56,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
               ),
               const SizedBox(height: 12),
               Text(
@@ -699,7 +697,7 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
-    if (stories.isEmpty) {
+    if (searchResponse == null || searchResponse!.content.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -709,9 +707,7 @@ class _SearchScreenState extends State<SearchScreen> {
               Icon(
                 Icons.search_off,
                 size: 48,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
               ),
               const SizedBox(height: 12),
               const Text(
@@ -733,89 +729,244 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-      itemCount: stories.length,
-      separatorBuilder: (_, __) => Divider(
-        height: 1,
-        indent: 90,
-        color: Theme.of(context).colorScheme.outlineVariant,
-      ),
-      itemBuilder: (_, i) {
-        final story = stories[i];
-
-        return InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => StoryDetailScreen(storyId: story.id),
-              ),
-            );
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(8),
+    return Column(
+      children: [
+        // Pagination info
+        if (searchResponse!.totalPages > 1)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: CachedNetworkImage(
-                    cacheManager: CoverCacheManager.instance,
-                    width: 70,
-                    height: 105,
-                    fit: BoxFit.cover,
-                    imageUrl: '${ApiConfig.coverImage}/${story.coverUrl}',
-                    placeholder: (context, url) => Container(
-                      width: 70,
-                      height: 105,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      child: const Icon(Icons.book_outlined),
-                    ),
-                    errorWidget: (context, url, error) => Container(
-                      width: 70,
-                      height: 105,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      child: const Icon(Icons.broken_image_outlined),
-                    ),
+                Text(
+                  'Trang ${searchResponse!.page + 1} / ${searchResponse!.totalPages} (${searchResponse!.totalElements} kết quả)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          story.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                const Spacer(),
+                if (searchResponse!.page > 0)
+                  TextButton.icon(
+                    onPressed: _loadPreviousPage,
+                    icon: const Icon(Icons.chevron_left, size: 18),
+                    label: const Text('Trước'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.chevron_right,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                if (searchResponse!.page < searchResponse!.totalPages - 1)
+                  TextButton.icon(
+                    onPressed: _loadNextPage,
+                    icon: const Icon(Icons.chevron_right, size: 18),
+                    label: const Text('Sau'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
               ],
             ),
           ),
-        );
-      },
+
+        // Results list
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+            itemCount: searchResponse!.content.length,
+            separatorBuilder: (_, __) => Divider(
+              height: 1,
+              indent: 90,
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+            itemBuilder: (_, i) {
+              final metadata = searchResponse!.content[i];
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => MetadataDetailScreen(
+                        metadataId: metadata.id,
+                      ),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: CachedNetworkImage(
+                          cacheManager: CoverCacheManager.instance,
+                          width: 70,
+                          height: 105,
+                          fit: BoxFit.cover,
+                          imageUrl: metadata.coverUrl?.isNotEmpty == true
+                              ? '${ApiConfig.coverImage}/${metadata.coverUrl}'
+                              : '',
+                          placeholder: (context, url) => Container(
+                            width: 70,
+                            height: 105,
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            child: const Icon(Icons.book_outlined),
+                          ),
+                          errorWidget: (context, url, error) => Container(
+                            width: 70,
+                            height: 105,
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            child: const Icon(Icons.broken_image_outlined),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                metadata.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  _buildTypeChip(metadata.type),
+                                  const SizedBox(width: 6),
+                                  if (metadata.provider.isNotEmpty)
+                                    _buildProviderChip(metadata.provider),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.chevron_right,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
+  }
+
+  Widget _buildTypeChip(String type) {
+    final isManga = type.toLowerCase() == 'man' || type.toLowerCase() == 'manga';
+    final isWebNovel = type.toLowerCase() == 'wn' || type.toLowerCase() == 'webnovel';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: isManga
+            ? Colors.blue.withValues(alpha: 0.1)
+            : (isWebNovel
+                ? Colors.purple.withValues(alpha: 0.1)
+                : Theme.of(context).colorScheme.primaryContainer),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        isManga ? 'MANGA' : (isWebNovel ? 'WEB NOVEL' : type.toUpperCase()),
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: isManga
+              ? Colors.blue
+              : (isWebNovel
+                  ? Colors.purple
+                  : Theme.of(context).colorScheme.onPrimaryContainer),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProviderChip(String provider) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        provider,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w500,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _loadNextPage() async {
+    if (searchResponse == null || searchResponse!.page >= searchResponse!.totalPages - 1) {
+      return;
+    }
+    setState(() {
+      isLoading = true;
+    });
+    try {
+      final response = await StoryFetcher().searchMetadata(
+        searchByAuthor ? '' : keyword,
+        genres: selectedGenres.isNotEmpty ? selectedGenres.toList() : null,
+        author: searchByAuthor ? keyword : null,
+        page: searchResponse!.page + 1,
+      );
+      if (!mounted) return;
+      setState(() {
+        searchResponse = response;
+        isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+      });
+      debugPrint('[SEARCH ERROR] $e');
+    }
+  }
+
+  Future<void> _loadPreviousPage() async {
+    if (searchResponse == null || searchResponse!.page <= 0) {
+      return;
+    }
+    setState(() {
+      isLoading = true;
+    });
+    try {
+      final response = await StoryFetcher().searchMetadata(
+        searchByAuthor ? '' : keyword,
+        genres: selectedGenres.isNotEmpty ? selectedGenres.toList() : null,
+        author: searchByAuthor ? keyword : null,
+        page: searchResponse!.page - 1,
+      );
+      if (!mounted) return;
+      setState(() {
+        searchResponse = response;
+        isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+      });
+      debugPrint('[SEARCH ERROR] $e');
+    }
   }
 
   // ============================================================

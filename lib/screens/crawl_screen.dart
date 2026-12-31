@@ -17,13 +17,17 @@ class CrawlScreen extends StatefulWidget {
   State<CrawlScreen> createState() => _CrawlScreenState();
 }
 
-class _CrawlScreenState extends State<CrawlScreen> {
+class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin {
   final TextEditingController searchController = TextEditingController();
   final TextEditingController chapterRangeController = TextEditingController();
 
   final CrawlService crawlService = CrawlService();
 
   Map<String, dynamic>? data;
+
+  // NEW: Separate storage for Comick metadata and source info
+  Map<String, dynamic>? comickMetadata;
+  Map<String, dynamic>? sourceInfo;
 
   List<Map<String, dynamic>> searchResults = [];
   List<Map<String, dynamic>> websites = [];
@@ -58,16 +62,30 @@ class _CrawlScreenState extends State<CrawlScreen> {
   /// Lọc chapter theo ngôn ngữ: null = tất cả, "en", "vi", ...
   String? _languageFilter;
 
+  // Animation cho slide header (source <-> comick)
+  late final AnimationController _slideController;
+  late final Animation<double> _slideAnimation;
+
   @override
   void initState() {
     super.initState();
     loadWebsites();
+
+    _slideController = AnimationController(
+      duration: const Duration(milliseconds: 300),
+      vsync: this,
+    );
+    _slideAnimation = CurvedAnimation(
+      parent: _slideController,
+      curve: Curves.easeInOut,
+    );
   }
 
   @override
   void dispose() {
     searchController.dispose();
     chapterRangeController.dispose();
+    _slideController.dispose();
     super.dispose();
   }
 
@@ -109,9 +127,9 @@ class _CrawlScreenState extends State<CrawlScreen> {
     return chapters
         .whereType<Map<String, dynamic>>()
         .where((chapter) {
-          final lang = chapter['language']?.toString();
-          return lang == _languageFilter;
-        })
+      final lang = chapter['language']?.toString();
+      return lang == _languageFilter;
+    })
         .toList();
   }
 
@@ -147,7 +165,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
     return {
       'Referer': _getWebsiteReferer(storyUrl),
       'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
           'AppleWebKit/537.36 (KHTML, like Gecko) '
           'Chrome/146.0.0.0 Safari/537.36',
     };
@@ -249,7 +267,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       if (part.isEmpty) {
         throw FormatException(
           'Có khoảng chương bị bỏ trống. '
-          'Ví dụ hợp lệ: 1-20,30-50',
+              'Ví dụ hợp lệ: 1-20,30-50',
         );
       }
 
@@ -258,7 +276,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
       if (match == null) {
         throw FormatException(
           'Khoảng "$part" không hợp lệ. '
-          'Ví dụ: 1-20,30-50,60',
+              'Ví dụ: 1-20,30-50,60',
         );
       }
 
@@ -304,7 +322,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
           }
 
           final matched = ranges.any(
-            (range) => chapterOrder >= range.$1 && chapterOrder <= range.$2,
+                (range) => chapterOrder >= range.$1 && chapterOrder <= range.$2,
           );
 
           chapter['choosen'] = matched;
@@ -389,7 +407,7 @@ class _CrawlScreenState extends State<CrawlScreen> {
 
         final availableWebsites = websitesForSelectedType;
         final selectedWebsiteExists = availableWebsites.any(
-          (website) => website['name']?.toString() == selectedWebsite,
+              (website) => website['name']?.toString() == selectedWebsite,
         );
 
         if (!selectedWebsiteExists) {
@@ -561,53 +579,61 @@ class _CrawlScreenState extends State<CrawlScreen> {
     setState(() {
       loading = true;
       data = null;
+      comickMetadata = null;
+      sourceInfo = null;
       _selectedStoryId = null;
       _createNewStory = true;
       chapterRangeController.clear();
     });
 
-    Map<String, dynamic>? preCrawledData;
-    List<String> alternativeNames = [];
-    String? originalTitle;
-
     try {
       final resultTitle = result['title']?.toString().trim() ?? '';
 
-      // Crawl trước để lấy alternative names và tái sử dụng cho chapters.
-      try {
-        preCrawledData = await crawlService.crawlStory(url);
-        if (!mounted) return;
-        originalTitle = preCrawledData['title']?.toString().trim();
-        alternativeNames = _extractAlternativeNames(preCrawledData);
-        print(
-          '[CrawlScreen][selectSearchResult] pre-crawl title="$originalTitle" aliases=$alternativeNames',
-        );
-      } catch (e) {
-        print('[CrawlScreen][selectSearchResult] pre-crawl failed: $e');
-      }
+      // SONG SONG: Crawl source (chapters + source title/cover) + Search Comick metadata
+      print('[CrawlScreen][selectSearchResult] Bat dau song song crawl source + search Comick');
 
-      // Tiêu đề trang truyện chính xác hơn tiêu đề kết quả tìm kiếm.
-      final searchTitle = (originalTitle != null && originalTitle.isNotEmpty)
-          ? originalTitle
-          : resultTitle;
-      if (resultTitle.isNotEmpty &&
-          resultTitle.toLowerCase() != searchTitle.toLowerCase() &&
-          !alternativeNames.contains(resultTitle)) {
-        alternativeNames = [resultTitle, ...alternativeNames];
-      }
+      final crawlFuture = crawlService.crawlStory(url);
+      final metadataFuture = crawlService.searchMetadata(
+        title: resultTitle,
+        alternativeTitles: [],
+      );
 
-      print(
-        '[CrawlScreen][selectSearchResult] goi searchMetadata title="$searchTitle" aliases=$alternativeNames',
-      );
-      final metadataResult = await crawlService.searchMetadata(
-        title: searchTitle,
-        alternativeTitles: alternativeNames,
-      );
+      // Đợi cả hai hoàn thành
+      final results = await Future.wait([
+        crawlFuture,
+        metadataFuture,
+      ]);
+
       if (!mounted) return;
 
+      final sourceData = results[0] as Map<String, dynamic>;
+      final metadataResult = results[1] as Map<String, dynamic>;
+
+      // Lưu source info (tên + cover từ source)
+      final sourceTitle = sourceData['title']?.toString().trim() ?? resultTitle;
+      final sourceCover = sourceData['cover']?.toString().trim() ??
+          sourceData['coverUrl']?.toString().trim() ?? '';
+      final sourceAuthor = sourceData['author']?.toString().trim() ?? '';
+      final sourceDescription = sourceData['description']?.toString().trim() ?? '';
+
+      setState(() {
+        sourceInfo = {
+          'title': sourceTitle,
+          'cover': sourceCover,
+          'author': sourceAuthor,
+          'description': sourceDescription,
+          'url': url,
+        };
+      });
+
+      print(
+        '[CrawlScreen][selectSearchResult] Source: title="$sourceTitle" cover="${sourceCover.isNotEmpty ? 'yes' : 'no'}"',
+      );
+
+      // Xử lý Comick metadata
       final status = metadataResult['status']?.toString() ?? '';
       print(
-        '[CrawlScreen][selectSearchResult] metadata status=$status provider=${metadataResult['metadataProvider']} metadataId=${metadataResult['metadataId']} resultsCount=${(metadataResult['results'] as List?)?.length ?? 0}',
+        '[CrawlScreen][selectSearchResult] Comick status=$status provider=${metadataResult['metadataProvider']} metadataId=${metadataResult['metadataId']} resultsCount=${(metadataResult['results'] as List?)?.length ?? 0}',
       );
 
       if (status == 'DIRECT_MATCH') {
@@ -617,17 +643,27 @@ class _CrawlScreenState extends State<CrawlScreen> {
         );
         final metadataId =
             metadataResult['metadataId']?.toString() ??
-            metadataResult['providerId']?.toString();
+                metadataResult['providerId']?.toString();
         final metadataInfo = metadataResult['metadataInfo'];
 
         if (provider != null &&
             metadataId != null &&
             metadataId.isNotEmpty &&
             metadataInfo is Map) {
-          await _fetchChapters(
+
+          // Lưu Comick metadata
+          setState(() {
+            comickMetadata = Map<String, dynamic>.from(metadataInfo);
+            comickMetadata!['provider'] = provider.value;
+            comickMetadata!['metadataId'] = metadataId;
+          });
+
+          print('[CrawlScreen][selectSearchResult] Comick DIRECT_MATCH: ${comickMetadata!['title']}');
+
+          // Fetch chapters với Comick metadata + source info
+          await _fetchChaptersWithSource(
             url,
-            preCrawledData: preCrawledData,
-            originalTitle: originalTitle,
+            sourceData: sourceData,
             metadataProvider: provider,
             metadataId: metadataId,
             metadataInfo: Map<String, dynamic>.from(metadataInfo),
@@ -637,27 +673,44 @@ class _CrawlScreenState extends State<CrawlScreen> {
         }
       } else if (status == 'MULTIPLE_RESULTS') {
         print(
-          '[CrawlScreen][selectSearchResult] metadata MULTIPLE_RESULTS -> bo qua de tranh chon sai',
+          '[CrawlScreen][selectSearchResult] Comick MULTIPLE_RESULTS -> hien thi danh sach de nguoi dung chon',
         );
+        // Có thể hiển thị dialog chọn, hiện tại bỏ qua
+      } else if (status == 'NOT_FOUND') {
+        print('[CrawlScreen][selectSearchResult] Comick NOT_FOUND -> chi dung source info');
       }
 
-      print(
-        '[CrawlScreen][selectSearchResult] metadata khong co DIRECT_MATCH -> fetchChapters',
-      );
-      await _fetchChapters(
+      // Không có Comick metadata hợp lệ -> chỉ dùng source info
+      await _fetchChaptersWithSource(
         url,
-        preCrawledData: preCrawledData,
-        originalTitle: originalTitle,
+        sourceData: sourceData,
       );
     } catch (e) {
       if (!mounted) return;
       print('[CrawlScreen][selectSearchResult] Loi: $e');
-      _showSnackBar('Lỗi tìm');
-      await _fetchChapters(
-        url,
-        preCrawledData: preCrawledData,
-        originalTitle: originalTitle,
-      );
+      _showSnackBar('Lỗi tìm: $e');
+
+      // Fallback: crawl source để lấy chapters
+      try {
+        final sourceData = await crawlService.crawlStory(url);
+        if (!mounted) return;
+
+        setState(() {
+          sourceInfo = {
+            'title': sourceData['title']?.toString().trim() ?? '',
+            'cover': sourceData['cover']?.toString().trim() ??
+                sourceData['coverUrl']?.toString().trim() ?? '',
+            'author': sourceData['author']?.toString().trim() ?? '',
+            'description': sourceData['description']?.toString().trim() ?? '',
+            'url': url,
+          };
+        });
+
+        await _fetchChaptersWithSource(url, sourceData: sourceData);
+      } catch (e2) {
+        if (!mounted) return;
+        _showSnackBar('Lỗi crawl source: $e2');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -667,32 +720,21 @@ class _CrawlScreenState extends State<CrawlScreen> {
     }
   }
 
-  Future<void> _fetchChapters(
-    String url, {
-    Map<String, dynamic>? preCrawledData,
-    String? originalTitle,
-    Map<String, dynamic>? metadataInfo,
-    MetadataProvider? metadataProvider,
-    String? metadataId,
-  }) async {
+  /// Fetch chapters using source data, keeping Comick metadata separate
+  /// KHÔNG gộp/ghi đè Comick data vào source data
+  Future<void> _fetchChaptersWithSource(
+      String url, {
+        required Map<String, dynamic> sourceData,
+        MetadataProvider? metadataProvider,
+        String? metadataId,
+        Map<String, dynamic>? metadataInfo,
+      }) async {
     print(
-      '[CrawlScreen][_fetchChapters] bat dau url=$url preCrawled=${preCrawledData != null}',
+      '[CrawlScreen][_fetchChaptersWithSource] bat dau url=$url sourceTitle=${sourceData['title']} hasMetadata=${metadataInfo != null}',
     );
     try {
-      Map<String, dynamic> normalizedData;
-      if (preCrawledData != null) {
-        normalizedData = Map<String, dynamic>.from(preCrawledData);
-        print(
-          '[CrawlScreen][_fetchChapters] su du lieu da crawl truoc chaptersCount=${(normalizedData['chapters'] as List?)?.length ?? 0}',
-        );
-      } else {
-        final resultData = await crawlService.crawlStory(url);
-        if (!mounted) return;
-        normalizedData = Map<String, dynamic>.from(resultData);
-        print(
-          '[CrawlScreen][_fetchChapters] crawlStory xong chaptersCount=${(normalizedData['chapters'] as List?)?.length ?? 0} url=${normalizedData['url']} cover=${normalizedData['cover']} coverUrl=${normalizedData['coverUrl']}',
-        );
-      }
+      Map<String, dynamic> normalizedData = Map<String, dynamic>.from(sourceData);
+
       normalizedData['url'] ??= url;
       final rawCover = normalizedData['cover']?.toString().trim();
       if (rawCover == null || rawCover.isEmpty) {
@@ -700,39 +742,26 @@ class _CrawlScreenState extends State<CrawlScreen> {
             normalizedData['coverUrl']?.toString().trim() ?? '';
       }
 
+      // Chuẩn bị chapters
       normalizedData['chapters'] = (normalizedData['chapters'] as List? ?? [])
           .map((rawChapter) {
-            final chapter = Map<String, dynamic>.from(rawChapter as Map);
-            final isCrawled = _isCrawled(chapter);
-            chapter['crawled'] = isCrawled;
-            chapter['choosen'] = !isCrawled;
-            return chapter;
-          })
+        final chapter = Map<String, dynamic>.from(rawChapter as Map);
+        final isCrawled = _isCrawled(chapter);
+        chapter['crawled'] = isCrawled;
+        chapter['choosen'] = !isCrawled;
+        return chapter;
+      })
           .toList();
 
       final initialStoryId = _readStoryId(normalizedData['selectedStoryId']);
 
+      // CHỈ thêm metadataId/provider vào payload import
+      // KHÔNG gộp title/cover/author/description từ Comick vào normalizedData
       if (metadataInfo != null) {
-        final info = MetadataInfo.fromMetadata(
-          metadataInfo,
-          fallbackProvider: metadataProvider,
-        );
-        _mergeMetadata(normalizedData, info);
+        normalizedData['metadataProvider'] = metadataProvider?.value ?? '';
+        normalizedData['metadataId'] = metadataId ?? '';
+        normalizedData['metadataInfo'] = Map<String, dynamic>.from(metadataInfo);
 
-        final resolvedMetadataId = info.providerId.isNotEmpty
-            ? info.providerId
-            : (metadataId ?? '');
-        if (resolvedMetadataId.isNotEmpty) {
-          normalizedData['metadataId'] = resolvedMetadataId;
-        }
-        normalizedData['metadataProvider'] = info.provider.value;
-        normalizedData['metadataInfo'] = metadataInfo;
-        normalizedData['provider'] = info.provider.label;
-
-        if (info.provider == MetadataProvider.mangaDex) {
-          normalizedData['mangaDexId'] = resolvedMetadataId;
-          normalizedData['mangaDexInfo'] = metadataInfo;
-        }
       }
 
       if (!mounted) return;
@@ -743,39 +772,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      print('[CrawlScreen][_fetchChaptersWithSource] Loi: $e');
       _showSnackBar('Lỗi lấy chương');
-    }
-  }
-
-  /// Gộp metadata từ provider vào payload crawl.
-
-  void _mergeMetadata(Map<String, dynamic> data, MetadataInfo info) {
-    data['provider'] = info.provider.label;
-    data['metadataProvider'] = info.provider.value;
-
-    if (info.providerId.isNotEmpty) {
-      data['metadataId'] = info.providerId;
-    }
-
-    if (info.provider == MetadataProvider.mangaDex) {
-      data['mangaDexId'] = info.providerId;
-    }
-
-    if (info.title.isNotEmpty) {
-      data['title'] = info.title;
-    }
-
-    if (info.provider == MetadataProvider.comick && info.cover.isNotEmpty) {
-      data['cover'] = info.cover;
-      data['coverUrl'] = info.cover;
-    }
-
-    if (info.synopsis.isNotEmpty) {
-      data['description'] = info.synopsis;
-    }
-
-    if (info.authors.isNotEmpty) {
-      data['author'] = info.authors;
     }
   }
 
@@ -839,6 +837,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
   void backToSearch() {
     setState(() {
       data = null;
+      comickMetadata = null;
+      sourceInfo = null;
       searchResults = [];
       _selectedStoryId = null;
       _createNewStory = true;
@@ -878,92 +878,92 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 child: crawlers.isEmpty
                     ? const Center(child: Text('Không có crawler nào'))
                     : ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: crawlers.length,
-                        itemBuilder: (_, index) {
-                          final c = crawlers[index];
-                          final website = c['website']?.toString() ?? '';
-                          final status = c['status'];
-                          final isOk = status == 200;
-                          final is403 = status == 403;
+                  shrinkWrap: true,
+                  itemCount: crawlers.length,
+                  itemBuilder: (_, index) {
+                    final c = crawlers[index];
+                    final website = c['website']?.toString() ?? '';
+                    final status = c['status'];
+                    final isOk = status == 200;
+                    final is403 = status == 403;
 
-                          final Color codeColor = isOk
-                              ? Colors.green[700]!
-                              : (is403 ? Colors.red[700]! : Colors.grey[700]!);
-                          final String codeText = isOk
-                              ? 'OK (200)'
-                              : (is403 ? 'Lỗi (403)' : 'Lỗi');
+                    final Color codeColor = isOk
+                        ? Colors.green[700]!
+                        : (is403 ? Colors.red[700]! : Colors.grey[700]!);
+                    final String codeText = isOk
+                        ? 'OK (200)'
+                        : (is403 ? 'Lỗi (403)' : 'Lỗi');
 
-                          return Card(
-                            margin: const EdgeInsets.symmetric(vertical: 4),
-                            child: ListTile(
-                              title: Text(
-                                website,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
+                    return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      child: ListTile(
+                        title: Text(
+                          website,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        trailing: Wrap(
+                          spacing: 8,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: codeColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                codeText,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: codeColor,
                                 ),
                               ),
-                              trailing: Wrap(
-                                spacing: 8,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: codeColor.withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      codeText,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: codeColor,
-                                      ),
-                                    ),
-                                  ),
-                                  if (is403)
-                                    IconButton(
-                                      icon: const Icon(Icons.refresh, size: 18),
-                                      tooltip: 'Refresh cookie',
-                                      onPressed: () async {
-                                        try {
-                                          await crawlService
-                                              .refreshCookie(website);
-                                          final refreshed =
-                                              await crawlService.healthCheck();
-                                          final newCrawlers =
-                                              (refreshed['crawlers']
-                                                      as List? ?? [])
-                                                  .whereType<
-                                                    Map<String, dynamic>
-                                                  >()
-                                                  .toList();
-                                          if (!context.mounted) return;
-                                          setDialogState(() {
-                                            crawlers.clear();
-                                            crawlers.addAll(newCrawlers);
-                                          });
-                                        } catch (e) {
-                                          if (!context.mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                                content:
-                                                    Text(
-                                                        'Lỗi refresh cookie')),
-                                          );
-                                        }
-                                      },
-                                    ),
-                                ],
-                              ),
                             ),
-                          );
-                        },
+                            if (is403)
+                              IconButton(
+                                icon: const Icon(Icons.refresh, size: 18),
+                                tooltip: 'Refresh cookie',
+                                onPressed: () async {
+                                  try {
+                                    await crawlService
+                                        .refreshCookie(website);
+                                    final refreshed =
+                                    await crawlService.healthCheck();
+                                    final newCrawlers =
+                                    (refreshed['crawlers']
+                                    as List? ?? [])
+                                        .whereType<
+                                        Map<String, dynamic>
+                                    >()
+                                        .toList();
+                                    if (!context.mounted) return;
+                                    setDialogState(() {
+                                      crawlers.clear();
+                                      crawlers.addAll(newCrawlers);
+                                    });
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                      SnackBar(
+                                          content:
+                                          Text(
+                                              'Lỗi refresh cookie')),
+                                    );
+                                  }
+                                },
+                              ),
+                          ],
+                        ),
                       ),
+                    );
+                  },
+                ),
               ),
               actions: [
                 TextButton.icon(
@@ -971,9 +971,9 @@ class _CrawlScreenState extends State<CrawlScreen> {
                     try {
                       final refreshed = await crawlService.healthCheck();
                       final newCrawlers =
-                          (refreshed['crawlers'] as List? ?? [])
-                              .whereType<Map<String, dynamic>>()
-                              .toList();
+                      (refreshed['crawlers'] as List? ?? [])
+                          .whereType<Map<String, dynamic>>()
+                          .toList();
                       if (!dialogContext.mounted) return;
                       setDialogState(() {
                         crawlers.clear();
@@ -1067,99 +1067,105 @@ class _CrawlScreenState extends State<CrawlScreen> {
     try {
       final payload = Map<String, dynamic>.from(data!);
 
-      final rawMetadataInfo =
-          payload['metadataInfo'] ?? payload['mangaDexInfo'];
+      // Chỉ giữ một cấu trúc metadata chuẩn để tránh gửi cùng một
+      // metadata hai lần qua metadataInfo và mangaDexInfo.
+      Map<String, dynamic>? metadataInfo;
+      String? metadataProvider;
+      String? metadataId;
 
-      if (rawMetadataInfo is Map) {
-        final completeMetadataInfo = Map<String, dynamic>.from(rawMetadataInfo);
-
+      if (comickMetadata != null) {
+        metadataInfo = Map<String, dynamic>.from(comickMetadata!);
         final provider = MetadataProviderDisplay.fromValue(
-          payload['metadataProvider']?.toString() ??
-              completeMetadataInfo['metadataProvider']?.toString() ??
-              completeMetadataInfo['provider']?.toString(),
-        );
+          metadataInfo['provider']?.toString() ??
+              metadataInfo['metadataProvider']?.toString(),
+        ) ?? MetadataProvider.comick;
 
-        final resolvedProvider =
-            provider ??
-            (payload['mangaDexInfo'] != null
-                ? MetadataProvider.mangaDex
-                : null);
-
-        final metadataId =
-            completeMetadataInfo['metadataId']?.toString() ??
-            completeMetadataInfo['providerId']?.toString() ??
-            completeMetadataInfo['mangaDexId']?.toString() ??
-            completeMetadataInfo['id']?.toString() ??
-            payload['metadataId']?.toString() ??
-            payload['mangaDexId']?.toString() ??
-            '';
-
-        payload['metadataInfo'] = completeMetadataInfo;
-
-        if (resolvedProvider != null) {
-          payload['metadataProvider'] = resolvedProvider.value;
-        }
-
-        if (metadataId.isNotEmpty) {
-          payload['metadataId'] = metadataId;
-        }
-
-        final title = completeMetadataInfo['title']?.toString().trim() ?? '';
-
-        if (title.isNotEmpty) {
-          payload['title'] = title;
-        }
-
-        final synopsis =
-            completeMetadataInfo['synopsis']?.toString().trim() ?? '';
-
-        if (synopsis.isNotEmpty) {
-          payload['description'] = synopsis;
-        }
-
-        final authors =
-            completeMetadataInfo['authors']?.toString().trim() ?? '';
-
-        if (authors.isNotEmpty) {
-          payload['author'] = authors;
-        }
-
-        // Comick phải được ưu tiên tuyệt đối so với ảnh từ crawler.
-        if (resolvedProvider == MetadataProvider.comick) {
-          final comickCover =
-              completeMetadataInfo['cover']?.toString().trim() ??
-              payload['cover']?.toString().trim() ??
-              '';
-
-          if (comickCover.isNotEmpty) {
-            payload['cover'] = comickCover;
-            payload['coverUrl'] = comickCover;
-          }
-        }
-
-        if (resolvedProvider == MetadataProvider.mangaDex) {
-          payload['mangaDexId'] = metadataId;
-          payload['mangaDexInfo'] = completeMetadataInfo;
-        }
+        metadataProvider = provider.value;
+        metadataId = (metadataInfo['metadataId'] ??
+            metadataInfo['providerId'] ??
+            metadataInfo['id'])
+            ?.toString()
+            .trim();
       } else {
-        payload.remove('metadataInfo');
-        payload.remove('metadataProvider');
-        payload.remove('metadataId');
-        payload.remove('mangaDexInfo');
-        payload.remove('mangaDexId');
+        final rawMetadataInfo = payload['metadataInfo'] ?? payload['mangaDexInfo'];
+        if (rawMetadataInfo is Map) {
+          metadataInfo = Map<String, dynamic>.from(rawMetadataInfo);
+          final provider = MetadataProviderDisplay.fromValue(
+            payload['metadataProvider']?.toString() ??
+                metadataInfo['metadataProvider']?.toString() ??
+                metadataInfo['provider']?.toString(),
+          ) ??
+              (payload['mangaDexInfo'] != null
+                  ? MetadataProvider.mangaDex
+                  : null);
+
+          metadataProvider = provider?.value;
+          metadataId = (metadataInfo['metadataId'] ??
+              metadataInfo['providerId'] ??
+              metadataInfo['mangaDexId'] ??
+              metadataInfo['id'] ??
+              payload['metadataId'] ??
+              payload['mangaDexId'])
+              ?.toString()
+              .trim();
+        }
+      }
+
+      // Xóa các alias cũ, sau đó chỉ thêm metadata đúng một lần.
+      payload.remove('metadataInfo');
+      payload.remove('metadataProvider');
+      payload.remove('metadataId');
+      payload.remove('mangaDexInfo');
+      payload.remove('mangaDexId');
+
+      if (metadataInfo != null &&
+          metadataProvider != null &&
+          metadataProvider.isNotEmpty &&
+          metadataId != null &&
+          metadataId.isNotEmpty &&
+          metadataId.toLowerCase() != 'null') {
+        metadataInfo.remove('metadataProvider');
+        metadataInfo.remove('mangaDexId');
+        metadataInfo.remove('providerId');
+        metadataInfo.remove('metadataId');
+
+        payload['metadataProvider'] = metadataProvider;
+        payload['metadataId'] = metadataId;
+        payload['metadataInfo'] = metadataInfo;
+      }
+
+      // Story giữ dữ liệu riêng của website nguồn; Metadata không ghi đè Story.
+      if (sourceInfo != null) {
+        final srcTitle = sourceInfo!['title']?.toString().trim() ?? '';
+        final srcCover = sourceInfo!['cover']?.toString().trim() ?? '';
+        final srcAuthor = sourceInfo!['author']?.toString().trim() ?? '';
+        final srcDescription =
+            sourceInfo!['description']?.toString().trim() ?? '';
+        final srcUrl = sourceInfo!['url']?.toString().trim() ?? '';
+
+        if (srcTitle.isNotEmpty) payload['title'] = srcTitle;
+        if (srcCover.isNotEmpty) {
+          payload['cover'] = srcCover;
+          payload['coverUrl'] = srcCover;
+        }
+        if (srcAuthor.isNotEmpty) payload['author'] = srcAuthor;
+        if (srcDescription.isNotEmpty) {
+          payload['description'] = srcDescription;
+        }
+        if (srcUrl.isNotEmpty) payload['sourceUrl'] = srcUrl;
       }
 
       payload['chapters'] = selectedChapters;
       payload['selectedStoryId'] = _createNewStory ? null : _selectedStoryId;
 
       debugPrint(
-        '[CrawlScreen][Import] provider=${payload['metadataProvider']} '
-        'cover=${payload['cover']} '
-        'coverUrl=${payload['coverUrl']}',
+        '[CrawlScreen][Import] metadataProvider=${payload['metadataProvider']} '
+            'metadataId=${payload['metadataId']} '
+            'hasMetadata=${payload['metadataInfo'] != null} '
+            'hasSourceInfo=${sourceInfo != null}',
       );
 
       final res = await crawlService.importStory(payload, widget.userId);
-
       final taskId = res['taskId']?.toString();
 
       if (taskId == null || taskId.isEmpty || taskId == 'null') {
@@ -1168,11 +1174,10 @@ class _CrawlScreenState extends State<CrawlScreen> {
       }
 
       if (!mounted) return;
-
       _showProgressSheet(taskId);
     } catch (e) {
       if (mounted) {
-        _showSnackBar('Lỗi import');
+        _showSnackBar('Lỗi import: $e');
       }
     } finally {
       if (mounted) {
@@ -1312,10 +1317,10 @@ class _CrawlScreenState extends State<CrawlScreen> {
                           : loadMoreSearchResults,
                       icon: _searchLoadingMore
                           ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                           : const Icon(Icons.keyboard_arrow_down, size: 18),
                       label: Text(
                         _searchLoadingMore ? 'Đang tải...' : 'Tải thêm',
@@ -1351,15 +1356,15 @@ class _CrawlScreenState extends State<CrawlScreen> {
                       borderRadius: BorderRadius.circular(6),
                       child: cover.isNotEmpty
                           ? Image.network(
-                              cover,
-                              headers: _imageHeaders(storyUrl),
-                              width: 60,
-                              height: 85,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) {
-                                return _searchCoverPlaceholder();
-                              },
-                            )
+                        cover,
+                        headers: _imageHeaders(storyUrl),
+                        width: 60,
+                        height: 85,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) {
+                          return _searchCoverPlaceholder();
+                        },
+                      )
                           : _searchCoverPlaceholder(),
                     ),
                     title: Text(
@@ -1448,10 +1453,10 @@ class _CrawlScreenState extends State<CrawlScreen> {
                     onSelected: loading || importing
                         ? null
                         : (selected) {
-                            setState(() {
-                              _languageFilter = null;
-                            });
-                          },
+                      setState(() {
+                        _languageFilter = null;
+                      });
+                    },
                   ),
                   for (final lang in langs)
                     FilterChip(
@@ -1467,11 +1472,11 @@ class _CrawlScreenState extends State<CrawlScreen> {
                       onSelected: loading || importing
                           ? null
                           : (selected) {
-                              setState(() {
-                                _languageFilter =
-                                    selected ? lang : null;
-                              });
-                            },
+                        setState(() {
+                          _languageFilter =
+                          selected ? lang : null;
+                        });
+                      },
                     ),
                 ],
               ),
@@ -1599,30 +1604,30 @@ class _CrawlScreenState extends State<CrawlScreen> {
               tooltip: 'Tìm truyện khác',
               onPressed: loading ? null : backToSearch,
             ),
-            IconButton(
-              icon: const Icon(Icons.health_and_safety),
-              tooltip: 'Kiểm tra sức khỏe crawler',
-              onPressed: loading || importing ? null : _showHealthCheckDialog,
-            ),
+          IconButton(
+            icon: const Icon(Icons.health_and_safety),
+            tooltip: 'Kiểm tra sức khỏe crawler',
+            onPressed: loading || importing ? null : _showHealthCheckDialog,
+          ),
         ],
       ),
       floatingActionButton: data == null
           ? null
           : FloatingActionButton.extended(
-              onPressed: importing ? null : submit,
-              icon: importing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.cloud_download),
-              label: Text(
-                importing
-                    ? 'Đang import...'
-                    : 'Import (${selectedChapters.length})',
-              ),
-            ),
+        onPressed: importing ? null : submit,
+        icon: importing
+            ? const SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        )
+            : const Icon(Icons.cloud_download),
+        label: Text(
+          importing
+              ? 'Đang import...'
+              : 'Import (${selectedChapters.length})',
+        ),
+      ),
       body: Column(
         children: [
           Padding(
@@ -1636,13 +1641,13 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 ],
                 selected: {selectedChapterType},
                 onSelectionChanged:
-                    loadingWebsites || loading || searching || importing
+                loadingWebsites || loading || searching || importing
                     ? null
                     : (selection) {
-                        if (selection.isNotEmpty) {
-                          _changeChapterType(selection.first);
-                        }
-                      },
+                  if (selection.isNotEmpty) {
+                    _changeChapterType(selection.first);
+                  }
+                },
               ),
             ),
           ),
@@ -1667,15 +1672,15 @@ class _CrawlScreenState extends State<CrawlScreen> {
               onChanged: loadingWebsites || loading || importing
                   ? null
                   : (value) {
-                      setState(() {
-                        selectedWebsite = value;
-                        searchResults = [];
-                        data = null;
-                        _selectedStoryId = null;
-                        _createNewStory = true;
-                        chapterRangeController.clear();
-                      });
-                    },
+                setState(() {
+                  selectedWebsite = value;
+                  searchResults = [];
+                  data = null;
+                  _selectedStoryId = null;
+                  _createNewStory = true;
+                  chapterRangeController.clear();
+                });
+              },
             ),
           ),
           Padding(
@@ -1689,11 +1694,11 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.search),
                   onPressed:
-                      searching ||
-                          loadingWebsites ||
-                          loading ||
-                          importing ||
-                          selectedWebsite == null
+                  searching ||
+                      loadingWebsites ||
+                      loading ||
+                      importing ||
+                      selectedWebsite == null
                       ? null
                       : searchStories,
                 ),
@@ -1720,7 +1725,6 @@ class _CrawlScreenState extends State<CrawlScreen> {
                 padding: const EdgeInsets.only(bottom: 90),
                 children: [
                   _buildStoryHeader(),
-                  _buildMalInfo(),
                   _buildInformation(),
                   _buildLanguageFilter(),
                   _buildChapterRangeSelector(),
@@ -1736,287 +1740,145 @@ class _CrawlScreenState extends State<CrawlScreen> {
 
 
   Widget _buildMalInfo() {
-    final metadataInfo = data?['metadataInfo'] ?? data?['mangaDexInfo'];
-    if (metadataInfo == null) {
-      return const SizedBox.shrink();
-    }
+    // Metadata Comick chi dung de hien thi thong tin bo sung.
+    // Tuyet doi khong dung cac gia tri nay de ghi de Story/source info.
+    final metadataInfo = comickMetadata;
+    if (metadataInfo == null) return const SizedBox.shrink();
 
-    final provider =
-        MetadataProviderDisplay.fromValue(
-          data?['metadataProvider']?.toString() ??
-              metadataInfo['metadataProvider']?.toString() ??
-              metadataInfo['provider']?.toString() ??
-              metadataInfo['providerLabel']?.toString(),
-        ) ??
-        MetadataProvider.mangaDex;
-    final providerLabel = provider.label;
-
-    final title = metadataInfo['title']?.toString() ?? '';
-    final japaneseTitle = metadataInfo['japaneseTitle']?.toString() ?? '';
     final authors = metadataInfo['authors']?.toString() ?? '';
     final type = metadataInfo['type']?.toString() ?? '';
     final status = metadataInfo['status']?.toString() ?? '';
-    final cover =
-        data?['cover']?.toString() ?? metadataInfo['cover']?.toString() ?? '';
-    final isMangaDexCover =
-        provider == MetadataProvider.mangaDex && cover.contains('mangadex.org');
-    print(
-      '[CrawlScreen][_buildMalInfo] provider=$providerLabel cover value="$cover" isMangaDex=$isMangaDexCover',
-    );
-    final score = metadataInfo['score']?.toString() ?? '';
     final genresRaw = metadataInfo['genres'];
     final genres = genresRaw is List
         ? genresRaw.whereType<String>().toList()
         : (genresRaw?.toString() ?? '')
-              .split(',')
-              .where((s) => s.isNotEmpty)
-              .toList();
-    final metadataId =
-        (data?['metadataId'] ??
-                metadataInfo['metadataId'] ??
-                metadataInfo['providerId'] ??
-                metadataInfo['mangaDexId'] ??
-                metadataInfo['id'])
-            ?.toString() ??
-        '';
-    final allTitlesRaw = metadataInfo['allTitles'];
-    final allTitlesByLocale = _parseAllTitlesByLocale(allTitlesRaw);
+        .split(',')
+        .where((s) => s.trim().isNotEmpty)
+        .toList();
+    final provider = MetadataProviderDisplay.fromValue(
+      metadataInfo['metadataProvider']?.toString() ??
+          metadataInfo['provider']?.toString() ??
+          metadataInfo['providerLabel']?.toString(),
+    ) ??
+        MetadataProvider.mangaDex;
+    final providerLabel = provider.label;
+    final metadataId = (metadataInfo['metadataId'] ??
+        metadataInfo['providerId'] ??
+        metadataInfo['mangaDexId'] ??
+        metadataInfo['id'])
+        ?.toString() ?? '';
+    final allTitlesByLocale =
+    _parseAllTitlesByLocale(metadataInfo['allTitles']);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 14),
+        const Divider(height: 1),
+        if ((metadataInfo['japaneseTitle']?.toString() ?? '').isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildMalMetadataRow(
+            icon: Icons.translate,
+            label: 'Japanese Title',
+            value: metadataInfo['japaneseTitle'].toString(),
+          ),
+        ],
+        if (authors.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _buildMalMetadataRow(
+            icon: Icons.person_outline,
+            label: 'Authors',
+            value: authors,
+          ),
+        ],
+        if (type.isNotEmpty || status.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              // Header: cover + main title.
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _StoryCoverWidget(
-                    coverUrl: cover,
-                    isMangaDex: isMangaDexCover,
-                    storyUrl: metadataInfo['url']?.toString() ?? '',
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: provider.badgeColor.withValues(
-                                  alpha: 0.1,
-                                ),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                providerLabel,
-                                style: TextStyle(
-                                  color: provider.badgeColor,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            if (score.isNotEmpty)
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.star,
-                                    color: Colors.amber,
-                                    size: 17,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    score,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          title.isEmpty ? 'Chưa có tiêu đề' : title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            height: 1.25,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              // Japanese title.
-              if (japaneseTitle.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                _buildMalMetadataRow(
-                  icon: Icons.translate,
-                  label: 'Japanese Title',
-                  value: japaneseTitle,
+              if (type.isNotEmpty)
+                _buildMalBadge(icon: Icons.category_outlined, text: type),
+              if (status.isNotEmpty)
+                _buildMalBadge(
+                  icon: Icons.check_circle_outline,
+                  text: status,
+                  color: status.toLowerCase() == 'finished'
+                      ? Colors.green
+                      : null,
                 ),
-              ],
-
-              // Authors.
-              if (authors.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                _buildMalMetadataRow(
-                  icon: Icons.person_outline,
-                  label: 'Authors',
-                  value: authors,
-                ),
-              ],
-
-              // Type and status.
-              if (type.isNotEmpty || status.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (type.isNotEmpty)
-                      _buildMalBadge(icon: Icons.category_outlined, text: type),
-                    if (status.isNotEmpty)
-                      _buildMalBadge(
-                        icon: Icons.check_circle_outline,
-                        text: status,
-                        color: status.toLowerCase() == 'finished'
-                            ? Colors.green
-                            : null,
-                      ),
-                  ],
-                ),
-              ],
-
-              // Genres.
-              if (genres.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                _buildMalSectionTitle(
-                  icon: Icons.local_offer_outlined,
-                  title: 'Genres',
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  children: genres.map((genre) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        genre,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSecondaryContainer,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-
-              // Provider ID and URL.
-              if (metadataId.isNotEmpty ||
-                  metadataInfo['url']?.toString().isNotEmpty == true) ...[
-                const SizedBox(height: 14),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    if (metadataId.isNotEmpty)
-                      Expanded(
-                        child: Text(
-                          '$providerLabel ID: $metadataId',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ),
-                    const Spacer(),
-                    if (metadataInfo['url']?.toString().isNotEmpty == true)
-                      TextButton.icon(
-                        onPressed: () {
-                          final url = metadataInfo['url']?.toString() ?? '';
-
-                          _showSnackBar('$providerLabel URL: $url');
-                        },
-                        icon: const Icon(Icons.link, size: 15),
-                        label: Text(providerLabel),
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-
-              // All title variants grouped by locale, hien thi label: value.
-              if (allTitlesByLocale.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                ExpansionTile(
-                  initiallyExpanded: false,
-                  tilePadding: EdgeInsets.zero,
-                  title: _buildMalSectionTitle(
-                    icon: Icons.title,
-                    title: 'Tất cả tên',
-                  ),
-                  children: [
-                    const SizedBox(height: 8),
-                    ...allTitlesByLocale.entries.expand((entry) {
-                      final locale = entry.key;
-                      final titles = entry.value;
-                      final label = _localeLabel(locale);
-                      return <Widget>[
-                        ...titles.map(
-                          (t) => Padding(
-                            padding: const EdgeInsets.only(left: 4, bottom: 2),
-                            child: _buildMalMetadataRow(
-                              icon: Icons.title,
-                              label: label,
-                              value: t,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                      ];
-                    }),
-                  ],
-                ),
-              ],
             ],
           ),
-        ),
-      ),
+        ],
+        if (genres.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _buildMalSectionTitle(
+            icon: Icons.local_offer_outlined,
+            title: 'Genres',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: genres.map((genre) {
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  genre,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+        if (metadataId.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(
+            '$providerLabel ID: $metadataId',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+          ),
+        ],
+        if (allTitlesByLocale.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ExpansionTile(
+            initiallyExpanded: false,
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            title: _buildMalSectionTitle(
+              icon: Icons.title,
+              title: 'Tất cả tên',
+            ),
+            children: [
+              ...allTitlesByLocale.entries.expand((entry) {
+                final label = _localeLabel(entry.key);
+                return entry.value.map(
+                      (value) => Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 4),
+                    child: _buildMalMetadataRow(
+                      icon: Icons.title,
+                      label: label,
+                      value: value,
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -2024,12 +1886,98 @@ class _CrawlScreenState extends State<CrawlScreen> {
   // STORY HEADER (WEBSITE FALLBACK)
   // =========================================================
 
-  /// Hiển thị tiêu đề và bìa từ website khi không có metadata provider.
+  /// Hien thi thong tin Story tu website nguon va metadata bo sung trong cung mot card.
+  /// Metadata chi mang tinh tham khao, khong thay the du lieu cua Story.
   Widget _buildStoryHeader() {
-    if ((data?['metadataInfo'] ?? data?['mangaDexInfo']) != null) {
-      return const SizedBox.shrink();
-    }
+    if (sourceInfo != null) return _buildSourceInfoCard();
+    if (comickMetadata != null) return _buildMalInfo();
+    return _buildSourceFallbackHeader();
+  }
 
+  Widget _buildSlidingHeader() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: AnimatedBuilder(
+        animation: _slideController,
+        builder: (context, child) {
+          final showComick = _slideAnimation.value >= 0.5;
+          final width = MediaQuery.of(context).size.width;
+
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Transform.translate(
+                offset: Offset(-_slideAnimation.value * width, 0),
+                child: Opacity(
+                  opacity: 1.0 - _slideAnimation.value,
+                  child: IgnorePointer(
+                    ignoring: showComick,
+                    child: _buildSourceCard(),
+                  ),
+                ),
+              ),
+              Transform.translate(
+                offset: Offset((1.0 - _slideAnimation.value) * width, 0),
+                child: Opacity(
+                  opacity: _slideAnimation.value,
+                  child: IgnorePointer(
+                    ignoring: !showComick,
+                    child: _buildComickCard(),
+                  ),
+                ),
+              ),
+              // Nút điều hướng luôn nằm trên cùng, không phụ thuộc nội dung card.
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Material(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  shape: const CircleBorder(),
+                  elevation: 2,
+                  child: IconButton(
+                    tooltip: showComick
+                        ? 'Quay lại thông tin website nguồn'
+                        : 'Xem metadata Comick',
+                    icon: Icon(
+                      showComick ? Icons.chevron_left : Icons.chevron_right,
+                      size: 28,
+                    ),
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: () {
+                      if (showComick) {
+                        _slideController.reverse();
+                      } else {
+                        _slideController.forward();
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSourceCard() {
+    if (sourceInfo == null) return const SizedBox.shrink();
+
+    return _buildSourceInfoCard();
+  }
+
+  Widget _buildComickCard() {
+    // Dùng cùng một card Metadata chi tiết, không render thêm một bản
+    // Comick rút gọn song song với _buildMalInfo().
+    return _buildMalInfo();
+  }
+
+  Widget _buildSourceFallbackHeader() {
     final title = data?['title']?.toString().trim() ?? '';
     final coverFromData = data?['cover']?.toString().trim() ?? '';
     final coverFromUrl = data?['coverUrl']?.toString().trim() ?? '';
@@ -2051,15 +1999,15 @@ class _CrawlScreenState extends State<CrawlScreen> {
                     borderRadius: BorderRadius.circular(8),
                     child: cover.isNotEmpty
                         ? Image.network(
-                            cover,
-                            headers: _imageHeaders(data?['url']),
-                            width: 90,
-                            height: 130,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) {
-                              return _storyCoverPlaceholder();
-                            },
-                          )
+                      cover,
+                      headers: _imageHeaders(data?['url']),
+                      width: 90,
+                      height: 130,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) {
+                        return _storyCoverPlaceholder();
+                      },
+                    )
                         : _storyCoverPlaceholder(),
                   ),
                   const SizedBox(width: 14),
@@ -2075,6 +2023,105 @@ class _CrawlScreenState extends State<CrawlScreen> {
                   ),
                 ],
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSourceInfoCard() {
+    if (sourceInfo == null) return const SizedBox.shrink();
+
+    final String sourceTitle = sourceInfo!['title']?.toString().trim() ?? '';
+    final String sourceCover = sourceInfo!['cover']?.toString().trim() ?? '';
+    final String sourceAuthor = sourceInfo!['author']?.toString().trim() ?? '';
+    final String sourceDescription =
+        sourceInfo!['description']?.toString().trim() ?? '';
+    final String srcUrl = sourceInfo!['url']?.toString().trim() ?? '';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        color: Colors.blue[50],
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: sourceCover.isNotEmpty
+                        ? Image.network(
+                      sourceCover,
+                      headers: _imageHeaders(srcUrl),
+                      width: 90,
+                      height: 130,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          _storyCoverPlaceholder(),
+                    )
+                        : _storyCoverPlaceholder(),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sourceTitle.isEmpty
+                              ? 'Không có tiêu đề'
+                              : sourceTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            height: 1.25,
+                          ),
+                        ),
+                        if (sourceAuthor.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Tác giả (source): $sourceAuthor',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        ],
+                        if (sourceDescription.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Mô tả (source):',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            sourceDescription,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey[800],
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (comickMetadata != null) _buildMalInfo(),
             ],
           ),
         ),
@@ -2207,13 +2254,13 @@ class _CrawlScreenState extends State<CrawlScreen> {
     if (value is Map) {
       return value.entries
           .map((entry) {
-            final key = entry.key.toString().trim();
-            final content = _formatMalValue(entry.value);
+        final key = entry.key.toString().trim();
+        final content = _formatMalValue(entry.value);
 
-            if (key.isEmpty || content.isEmpty) return '';
+        if (key.isEmpty || content.isEmpty) return '';
 
-            return '$key: $content';
-          })
+        return '$key: $content';
+      })
           .where((item) => item.isNotEmpty)
           .join('\n');
     }
@@ -2264,8 +2311,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
     // TruyenGGVN dùng "Đang Cập Nhật" làm placeholder cho tác giả → bỏ qua.
     final showAuthors =
         authors != null &&
-        authors.isNotEmpty &&
-        authors.toLowerCase() != 'đang cập nhật';
+            authors.isNotEmpty &&
+            authors.toLowerCase() != 'đang cập nhật';
 
     // Các label vô nghĩa, bỏ hoàn toàn (Views, Likes, Follows, Status).
     final skippedLabels = {'Views', 'Likes', 'Follows', 'Status'};
@@ -2274,10 +2321,10 @@ class _CrawlScreenState extends State<CrawlScreen> {
     final remainingKeys = infoMap.keys
         .where(
           (k) =>
-              !skippedLabels.contains(k) &&
-              k != 'Genres' &&
-              !k.toLowerCase().contains('author'),
-        )
+      !skippedLabels.contains(k) &&
+          k != 'Genres' &&
+          !k.toLowerCase().contains('author'),
+    )
         .toList();
 
     if ((genres == null || genres.isEmpty) &&
@@ -2512,22 +2559,22 @@ class _CrawlScreenState extends State<CrawlScreen> {
               child: Center(
                 child: isCrawled
                     ? const Icon(
-                        Icons.check_circle,
-                        color: Colors.green,
-                        size: 24,
-                      )
+                  Icons.check_circle,
+                  color: Colors.green,
+                  size: 24,
+                )
                     : Checkbox(
-                        value: versions.any((v) => v['choosen'] == true),
-                        activeColor: Colors.blue,
-                        onChanged: importing
-                            ? null
-                            : (value) {
-                                final newVal = value ?? false;
-                                for (final v in versions) {
-                                  toggle(v, newVal);
-                                }
-                              },
-                      ),
+                  value: versions.any((v) => v['choosen'] == true),
+                  activeColor: Colors.blue,
+                  onChanged: importing
+                      ? null
+                      : (value) {
+                    final newVal = value ?? false;
+                    for (final v in versions) {
+                      toggle(v, newVal);
+                    }
+                  },
+                ),
               ),
             ),
             title: Text(
@@ -2571,14 +2618,14 @@ class _CrawlScreenState extends State<CrawlScreen> {
           child: isCrawled
               ? const Icon(Icons.check_circle, color: Colors.green, size: 24)
               : Checkbox(
-                  value: chapter['choosen'] == true,
-                  activeColor: Colors.blue,
-                  onChanged: importing
-                      ? null
-                      : (value) {
-                          toggle(chapter, value ?? false);
-                        },
-                ),
+            value: chapter['choosen'] == true,
+            activeColor: Colors.blue,
+            onChanged: importing
+                ? null
+                : (value) {
+              toggle(chapter, value ?? false);
+            },
+          ),
         ),
       ),
       title: Text(
@@ -2619,8 +2666,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
       onTap: isCrawled || importing
           ? null
           : () {
-              toggle(chapter, chapter['choosen'] != true);
-            },
+        toggle(chapter, chapter['choosen'] != true);
+      },
     );
   }
 
@@ -2644,14 +2691,14 @@ class _CrawlScreenState extends State<CrawlScreen> {
           child: isCrawled
               ? const Icon(Icons.check_circle, color: Colors.green, size: 20)
               : Checkbox(
-                  value: version['choosen'] == true,
-                  activeColor: Colors.blue,
-                  onChanged: importing
-                      ? null
-                      : (value) {
-                          toggle(version, value ?? false);
-                        },
-                ),
+            value: version['choosen'] == true,
+            activeColor: Colors.blue,
+            onChanged: importing
+                ? null
+                : (value) {
+              toggle(version, value ?? false);
+            },
+          ),
         ),
       ),
       title: Text(
@@ -2697,8 +2744,8 @@ class _CrawlScreenState extends State<CrawlScreen> {
       onTap: isCrawled || importing
           ? null
           : () {
-              toggle(version, version['choosen'] != true);
-            },
+        toggle(version, version['choosen'] != true);
+      },
     );
   }
 
@@ -2982,13 +3029,13 @@ class _AllTasksSheetContentState extends State<_AllTasksSheetContent> {
                 trailing: isDone
                     ? const Icon(Icons.check_circle, color: Colors.green)
                     : IconButton(
-                        icon: const Icon(
-                          Icons.stop_circle_outlined,
-                          color: Colors.red,
-                        ),
-                        tooltip: 'Hủy task',
-                        onPressed: () => _cancelTask(taskId),
-                      ),
+                  icon: const Icon(
+                    Icons.stop_circle_outlined,
+                    color: Colors.red,
+                  ),
+                  tooltip: 'Hủy task',
+                  onPressed: () => _cancelTask(taskId),
+                ),
               );
             },
           ),
@@ -3075,9 +3122,9 @@ class _MangaDexCachedImageState extends State<_MangaDexCachedImage> {
     final message = error.toString().toLowerCase();
     final isNetworkError =
         message.contains('socket') ||
-        message.contains('connection') ||
-        message.contains('reset') ||
-        message.contains('timeout');
+            message.contains('connection') ||
+            message.contains('reset') ||
+            message.contains('timeout');
     final isRateLimited =
         message.contains('429') || message.contains('too many requests');
 
@@ -3089,14 +3136,14 @@ class _MangaDexCachedImageState extends State<_MangaDexCachedImage> {
         _hostBlockedUntil[_host] = now.add(_rateLimitCooldown);
         debugPrint(
           '[MangaDexImage] HTTP 429: block host=$_host '
-          'for ${_rateLimitCooldown.inMinutes} minutes',
+              'for ${_rateLimitCooldown.inMinutes} minutes',
         );
       }
     } else if (isNetworkError && _retryCount < _maxRetries) {
       _retryCount++;
       debugPrint(
         '[MangaDexImage] Retry $_retryCount/$_maxRetries after network error: '
-        '${widget.imageUrl}; error=$error',
+            '${widget.imageUrl}; error=$error',
       );
       Future.delayed(Duration(seconds: _retryCount * 2), () {
         if (!mounted) return;
@@ -3110,8 +3157,8 @@ class _MangaDexCachedImageState extends State<_MangaDexCachedImage> {
         _urlFailedUntil[widget.imageUrl] = now.add(_networkErrorCooldown);
         debugPrint(
           '[MangaDexImage] Image failed; cooldown URL for '
-          '${_networkErrorCooldown.inMinutes} minutes: ${widget.imageUrl}; '
-          'error=$error',
+              '${_networkErrorCooldown.inMinutes} minutes: ${widget.imageUrl}; '
+              'error=$error',
         );
       }
     }
@@ -3227,7 +3274,7 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
     super.didUpdateWidget(oldWidget);
     debugPrint(
       '[CrawlScreen][_StoryCoverWidget] didUpdateWidget '
-      'old=${oldWidget.coverUrl} new=${widget.coverUrl}',
+          'old=${oldWidget.coverUrl} new=${widget.coverUrl}',
     );
     // Nếu coverUrl thay đổi (user chọn truyện khác), reset để load lại sau delay
     if (oldWidget.coverUrl != widget.coverUrl && _coverLoaded) {
@@ -3279,7 +3326,7 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
         httpHeaders: {
           'Referer': referer,
           'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
               'AppleWebKit/537.36 (KHTML, like Gecko) '
               'Chrome/146.0.0.0 Safari/537.36',
         },
@@ -3291,7 +3338,7 @@ class _StoryCoverWidgetState extends State<_StoryCoverWidget> {
         errorWidget: (_, __, error) {
           debugPrint(
             '[CrawlScreen][_StoryCoverWidget] ERROR '
-            'url=$displayUrl error=$error',
+                'url=$displayUrl error=$error',
           );
           return _coverErrorPlaceholder(90, 130);
         },
@@ -3549,8 +3596,8 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
               style: TextStyle(
                 color: isDone
                     ? (message.contains('Hoàn thành')
-                          ? Colors.green
-                          : Colors.red)
+                    ? Colors.green
+                    : Colors.red)
                     : Colors.blue,
                 fontWeight: FontWeight.w500,
               ),
@@ -3564,20 +3611,20 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
                       onPressed: _canceling
                           ? null
                           : () async {
-                              setState(() {
-                                _canceling = true;
-                              });
+                        setState(() {
+                          _canceling = true;
+                        });
 
-                              try {
-                                await widget.onCancel();
-                              } finally {
-                                if (mounted) {
-                                  setState(() {
-                                    _canceling = false;
-                                  });
-                                }
-                              }
-                            },
+                        try {
+                          await widget.onCancel();
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _canceling = false;
+                            });
+                          }
+                        }
+                      },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.red,
                       ),

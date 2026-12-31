@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:novel_app/config/api_config.dart';
+import 'package:novel_app/models/MetadataSearchResponse.dart';
+import 'package:novel_app/models/StoryVersionDTO.dart';
 import 'package:novel_app/offline/service/offline_data_service.dart';
 import 'package:novel_app/offline/service/offline_entry_service.dart';
 import 'package:novel_app/offline/service/offline_mode_service.dart';
@@ -139,6 +141,58 @@ class StoryFetcher {
       throw Exception('Dữ liệu thể loại không hợp lệ.');
     }
     throw Exception('Failed to load genres');
+  }
+
+  /// Tìm kiếm metadata (title + cover) theo từ khóa.
+  ///
+  /// Gọi API /api/metadata/search?keyword=...&genre=...&author=...&page=...&size=...
+  Future<MetadataSearchResponse> searchMetadata(
+      String keyword, {
+        int page = 0,
+        int size = 20,
+        List<String>? genres,
+        String? author,
+      }) async {
+    if (OfflineModeService.isOffline.value) {
+      // Offline: không hỗ trợ tìm kiếm metadata, trả về rỗng
+      return MetadataSearchResponse(
+        content: [],
+        page: 0,
+        size: size,
+        totalElements: 0,
+        totalPages: 0,
+      );
+    }
+    final query = <String>[];
+    final kw = keyword.trim();
+    if (kw.isNotEmpty) {
+      query.add('keyword=${Uri.encodeQueryComponent(kw)}');
+    }
+    if (genres != null) {
+      for (final g in genres) {
+        final trimmed = g.trim();
+        if (trimmed.isNotEmpty) {
+          query.add('genre=${Uri.encodeQueryComponent(trimmed)}');
+        }
+      }
+    }
+    final auth = author?.trim();
+    if (auth != null && auth.isNotEmpty) {
+      query.add('author=${Uri.encodeQueryComponent(auth)}');
+    }
+    query.add('page=$page');
+    query.add('size=$size');
+    final url = '${ApiConfig.api}/metadata/search'
+        '${query.isEmpty ? '' : '?${query.join('&')}'}';
+    final res = await http.get(Uri.parse(url));
+    if (res.statusCode == 200) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is Map) {
+        return MetadataSearchResponse.fromJson(data);
+      }
+      throw Exception('Dữ liệu tìm kiếm metadata không hợp lệ.');
+    }
+    throw Exception('Search metadata failed');
   }
 
   /// Lấy thông tin rút gọn của truyện.
@@ -340,5 +394,35 @@ class StoryFetcher {
         'HTTP ${response.statusCode} - ${response.body}',
       );
     }
+  }
+
+  /// Lấy chi tiết metadata theo ID.
+  Future<Map<String, dynamic>> fetchMetadataDetail(int metadataId) async {
+    final url = Uri.parse('${ApiConfig.api}/metadata/$metadataId');
+    final res = await http.get(url);
+    if (res.statusCode == 200) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is Map) return Map<String, dynamic>.from(data);
+      throw Exception('Dữ liệu metadata không hợp lệ.');
+    }
+    throw Exception('Failed to fetch metadata detail: HTTP ${res.statusCode}');
+  }
+
+  /// Lấy danh sách các version (story) của một metadata.
+  /// GET /api/metadata/{id}/stories
+  Future<List<StoryVersionDTO>> fetchStoriesByMetadataId(int metadataId) async {
+    final url = Uri.parse('${ApiConfig.api}/metadata/$metadataId/stories');
+    final res = await http.get(url);
+    if (res.statusCode == 200) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is List) {
+        return data
+            .whereType<Map>()
+            .map((e) => StoryVersionDTO.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      throw Exception('Dữ liệu danh sách version không hợp lệ.');
+    }
+    throw Exception('Failed to fetch stories by metadata: HTTP ${res.statusCode}');
   }
 }
