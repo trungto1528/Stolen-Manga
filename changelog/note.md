@@ -1,4 +1,4 @@
 # Changelog
 
-## All
-- Sửa 1 đống.
+## MetadataManagement
+- Sửa tí text thừa.
