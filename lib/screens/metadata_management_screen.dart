@@ -305,7 +305,6 @@ class _MetadataManagementScreenState
   Widget _buildMetadataCard(Metadata metadata) {
     final id = metadata.id;
     final title = metadata.title ?? 'Không tên';
-    final author = metadata.author ?? 'Không rõ';
     final provider = metadata.provider ?? '';
     final status = metadata.status ?? '';
     final coverUrl = metadata.coverUrl;
@@ -323,12 +322,12 @@ class _MetadataManagementScreenState
             title: Text(
               title,
               style: const TextStyle(fontWeight: FontWeight.w600),
-              maxLines: 1,
+              maxLines: 5,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              '$author  •  $provider  •  $status  •  $chapterCount chương',
-              maxLines: 1,
+              '$provider  •  $status  •  $chapterCount chương',
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
             trailing: Row(
