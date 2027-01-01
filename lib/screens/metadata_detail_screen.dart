@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:novel_app/config/api_config.dart';
 import 'package:novel_app/models/Metadata.dart';
 import 'package:novel_app/models/StoryVersionDTO.dart';
-import 'package:novel_app/screens/story_detail_screen.dart';
+import 'package:novel_app/screens/chapter_list_screen.dart';
 import 'package:novel_app/services/cover_cache_manager.dart';
 import 'package:novel_app/services/story_fetcher.dart';
 import 'package:novel_app/widget/expand_text.dart';
@@ -159,6 +159,7 @@ class _MetadataDetailScreenState extends State<MetadataDetailScreen> {
     return SliverAppBar(
       expandedHeight: 280,
       pinned: true,
+      automaticallyImplyLeading: false,
       flexibleSpace: FlexibleSpaceBar(
         background: Stack(
           fit: StackFit.expand,
@@ -215,7 +216,7 @@ class _MetadataDetailScreenState extends State<MetadataDetailScreen> {
                         ),
                       ],
                     ),
-                    maxLines: 2,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 8),
@@ -314,108 +315,122 @@ class _MetadataDetailScreenState extends State<MetadataDetailScreen> {
   }
 
   Widget _buildMetadataInfo(Metadata metadata, ColorScheme colorScheme) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (metadata.author?.isNotEmpty == true) ...[
-              _buildInfoRow(
-                Icons.person_outline,
-                'Tác giả',
-                metadata.author!,
-                colorScheme,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.description?.isNotEmpty == true) ...[
-              const Text(
-                'Mô tả',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ExpandableText(text: metadata.description!),
-              const SizedBox(height: 16),
-            ],
-            if (metadata.genres?.isNotEmpty == true) ...[
-              _buildInfoRow(
-                Icons.local_offer_outlined,
-                'Thể loại',
-                metadata.genres!,
-                colorScheme,
-                isMultiline: true,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.altTitles?.isNotEmpty == true) ...[
-              _buildInfoRow(
-                Icons.translate,
-                'Tên khác',
-                metadata.altTitles!,
-                colorScheme,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.country?.isNotEmpty == true) ...[
-              _buildInfoRow(
-                Icons.public,
-                'Quốc gia',
-                metadata.country!,
-                colorScheme,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.mediaType?.isNotEmpty == true) ...[
-              _buildInfoRow(
-                Icons.tv,
-                'Loại phương tiện',
-                metadata.mediaType!,
-                colorScheme,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.contentRating?.isNotEmpty == true) ...[
-              _buildInfoRow(
-                Icons.shield_outlined,
-                'Độ tuổi',
-                metadata.contentRating!,
-                colorScheme,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.chapterCount != null && metadata.chapterCount! > 0) ...[
-              _buildInfoRow(
-                Icons.menu_book,
-                'Số chương',
-                metadata.chapterCount.toString(),
-                colorScheme,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.lastChapter?.isNotEmpty == true) ...[
-              _buildInfoRow(
-                Icons.bookmark,
-                'Chương mới nhất',
-                metadata.lastChapter!,
-                colorScheme,
-              ),
-              const Divider(height: 24),
-            ],
-            if (metadata.rating != null) ...[
-              _buildInfoRow(
-                Icons.star,
-                'Đánh giá',
-                metadata.rating!.toStringAsFixed(1),
-                colorScheme,
-              ),
-            ],
-          ],
-        ),
+    return ExpansionTile(
+      initiallyExpanded: false,
+      tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      childrenPadding: const EdgeInsets.all(16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: const Text(
+        'Thông tin chi tiết',
+        style: TextStyle(fontWeight: FontWeight.w600),
       ),
+      leading: const Icon(Icons.info_outline_rounded),
+      children: [
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (metadata.author?.isNotEmpty == true) ...[
+                  _buildInfoRow(
+                    Icons.person_outline,
+                    'Tác giả',
+                    metadata.author!,
+                    colorScheme,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.description?.isNotEmpty == true) ...[
+                  const Text(
+                    'Mô tả',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ExpandableText(text: metadata.description!),
+                  const SizedBox(height: 16),
+                ],
+                if (metadata.genres?.isNotEmpty == true) ...[
+                  _buildInfoRow(
+                    Icons.local_offer_outlined,
+                    'Thể loại',
+                    metadata.genres!,
+                    colorScheme,
+                    isMultiline: true,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.altTitles?.isNotEmpty == true) ...[
+                  _buildInfoRow(
+                    Icons.translate,
+                    'Tên khác',
+                    metadata.altTitles!,
+                    colorScheme,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.country?.isNotEmpty == true) ...[
+                  _buildInfoRow(
+                    Icons.public,
+                    'Quốc gia',
+                    metadata.country!,
+                    colorScheme,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.mediaType?.isNotEmpty == true) ...[
+                  _buildInfoRow(
+                    Icons.tv,
+                    'Loại phương tiện',
+                    metadata.mediaType!,
+                    colorScheme,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.contentRating?.isNotEmpty == true) ...[
+                  _buildInfoRow(
+                    Icons.shield_outlined,
+                    'Độ tuổi',
+                    metadata.contentRating!,
+                    colorScheme,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.chapterCount != null && metadata.chapterCount! > 0) ...[
+                  _buildInfoRow(
+                    Icons.menu_book,
+                    'Số chương',
+                    metadata.chapterCount.toString(),
+                    colorScheme,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.lastChapter?.isNotEmpty == true) ...[
+                  _buildInfoRow(
+                    Icons.bookmark,
+                    'Chương mới nhất',
+                    metadata.lastChapter!,
+                    colorScheme,
+                  ),
+                  const Divider(height: 24),
+                ],
+                if (metadata.rating != null) ...[
+                  _buildInfoRow(
+                    Icons.star,
+                    'Đánh giá',
+                    metadata.rating!.toStringAsFixed(1),
+                    colorScheme,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -459,140 +474,120 @@ class _MetadataDetailScreenState extends State<MetadataDetailScreen> {
   }
 
   Widget _buildVersionsSection(ColorScheme colorScheme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.layers, color: colorScheme.primary, size: 24),
-            const SizedBox(width: 8),
-            Text(
-              'Các phiên bản (${versions.length})',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.layers, color: colorScheme.primary, size: 24),
+              const SizedBox(width: 8),
+              Text(
+                'Các phiên bản (${versions.length})',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (mangaVersions.isNotEmpty) ...[
-          _buildVersionGroup(
-            'MANGA',
-            mangaVersions,
-            Icons.menu_book,
-            Colors.blue,
-            colorScheme,
+            ],
+          ),
+          const SizedBox(height: 8),
+          TabBar(
+            labelColor: colorScheme.primary,
+            unselectedLabelColor: colorScheme.onSurfaceVariant,
+            indicatorColor: colorScheme.primary,
+            tabs: [
+              Tab(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.menu_book, size: 18),
+                    const SizedBox(width: 6),
+                    Text('MANGA (${mangaVersions.length})'),
+                  ],
+                ),
+              ),
+              Tab(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.book, size: 18),
+                    const SizedBox(width: 6),
+                    Text('WEB NOVEL (${webNovelVersions.length})'),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
-        ],
-        if (webNovelVersions.isNotEmpty) ...[
-          _buildVersionGroup(
-            'WEB NOVEL',
-            webNovelVersions,
-            Icons.book,
-            Colors.purple,
-            colorScheme,
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (versions.isEmpty) ...[
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.layers_outlined,
-                    size: 48,
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Chưa có phiên bản nào',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Metadata này chưa có truyện nào được duyệt.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+          SizedBox(
+            height: (mangaVersions.length > webNovelVersions.length
+                    ? mangaVersions.length
+                    : webNovelVersions.length) *
+                88.0 +
+                20,
+            child: TabBarView(
+              children: [
+                _buildVersionTabList(mangaVersions, Colors.blue, colorScheme),
+                _buildVersionTabList(webNovelVersions, Colors.purple, colorScheme),
+              ],
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 
-  Widget _buildVersionGroup(
-    String title,
-    List<StoryVersionDTO> versionList,
-    IconData icon,
-    Color groupColor,
-    ColorScheme colorScheme,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: groupColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
+  Widget _buildVersionTabList(
+      List<StoryVersionDTO> versionList, Color groupColor, ColorScheme colorScheme) {
+    if (versionList.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.layers_outlined,
+                size: 48,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
               ),
-              child: Icon(icon, color: groupColor, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+              const SizedBox(height: 12),
+              Text(
+                'Chưa có phiên bản nào',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurfaceVariant,
                 ),
-                Text(
-                  '${versionList.length} phiên bản',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Metadata này chưa có truyện loại này được duyệt.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.onSurfaceVariant,
                 ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: versionList.length,
-          separatorBuilder: (_, __) => Divider(
-            height: 1,
-            indent: 56,
-            color: colorScheme.outlineVariant,
+              ),
+            ],
           ),
-          itemBuilder: (context, index) {
-            final version = versionList[index];
-            return _buildVersionItem(version, groupColor, colorScheme);
-          },
         ),
-      ],
+      );
+    }
+    return ListView.separated(
+      padding: EdgeInsets.zero,
+      itemCount: versionList.length,
+      separatorBuilder: (_, __) => Divider(
+        height: 1,
+        indent: 56,
+        color: colorScheme.outlineVariant,
+      ),
+      itemBuilder: (context, index) {
+        final version = versionList[index];
+        return _buildVersionItem(version, groupColor, colorScheme);
+      },
     );
   }
 
@@ -606,7 +601,14 @@ class _MetadataDetailScreenState extends State<MetadataDetailScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => StoryDetailScreen(storyId: version.id),
+            builder: (_) => ChapterListScreen(
+              storyId: version.id,
+              storyTitle: version.title,
+              coverUrl: version.coverUrl?.isNotEmpty == true
+                  ? '${ApiConfig.coverImage}/${version.coverUrl}'
+                  : null,
+              sourceName: version.sourceName,
+            ),
           ),
         );
       },
@@ -654,33 +656,26 @@ class _MetadataDetailScreenState extends State<MetadataDetailScreen> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: groupColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          version.provider,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: groupColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       if (version.sourceName?.isNotEmpty == true)
-                        Text(
-                          version.sourceName!,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colorScheme.onSurfaceVariant,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: groupColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            version.sourceName!,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: groupColor,
+                            ),
                           ),
                         ),
+                      const SizedBox(width: 8),
                     ],
                   ),
                 ],

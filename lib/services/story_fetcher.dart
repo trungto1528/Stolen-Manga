@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:novel_app/config/api_config.dart';
+import 'package:novel_app/models/ChapterDTO.dart';
+import 'package:novel_app/models/Metadata.dart';
 import 'package:novel_app/models/MetadataSearchResponse.dart';
+import 'package:novel_app/models/PageResponseDTO.dart';
 import 'package:novel_app/models/StoryVersionDTO.dart';
 import 'package:novel_app/offline/service/offline_data_service.dart';
 import 'package:novel_app/offline/service/offline_entry_service.dart';
@@ -396,6 +399,51 @@ class StoryFetcher {
     }
   }
 
+  /// Lấy danh sách metadata (phân trang).
+  /// GET /api/metadata/list?page=...&size=...
+  Future<PageResponseDTO<Metadata>> fetchMetadataList({
+    int page = 0,
+    int size = 50,
+  }) async {
+    final url = Uri.parse('${ApiConfig.api}/metadata/list').replace(
+      queryParameters: {'page': page.toString(), 'size': size.toString()},
+    );
+    final res = await http.get(url);
+    if (res.statusCode == 200) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is Map) {
+        final content = data['content'] as List? ?? [];
+        final items = content
+            .whereType<Map>()
+            .map((e) => Metadata.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        return PageResponseDTO<Metadata>(
+          content: items,
+          page: data['page'] as int? ?? page,
+          size: data['size'] as int? ?? size,
+          totalElements: data['totalElements'] as int? ?? 0,
+          totalPages: data['totalPages'] as int? ?? 0,
+          first: data['first'] as bool? ?? false,
+          last: data['last'] as bool? ?? false,
+        );
+      }
+      throw Exception('Dữ liệu metadata không hợp lệ.');
+    }
+    throw Exception('Failed to fetch metadata list: HTTP ${res.statusCode}');
+  }
+
+  /// Xoá metadata đệ quy (xoá cả truyện, chapter trong nó).
+  /// DELETE /api/metadata/{id}
+  Future<void> deleteMetadata(int metadataId, int userId) async {
+    final res = await http.delete(
+      Uri.parse('${ApiConfig.api}/metadata/$metadataId'),
+      headers: {'userId': userId.toString()},
+    );
+    if (res.statusCode != 200 && res.statusCode != 204) {
+      throw Exception('Xoá metadata thất bại: HTTP ${res.statusCode}');
+    }
+  }
+
   /// Lấy chi tiết metadata theo ID.
   Future<Map<String, dynamic>> fetchMetadataDetail(int metadataId) async {
     final url = Uri.parse('${ApiConfig.api}/metadata/$metadataId');
@@ -424,5 +472,22 @@ class StoryFetcher {
       throw Exception('Dữ liệu danh sách version không hợp lệ.');
     }
     throw Exception('Failed to fetch stories by metadata: HTTP ${res.statusCode}');
+  }
+
+  Future<List<ChapterDTO>> fetchChapterList(int storyId) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.api}/stories/$storyId/chapters'),
+    );
+    if (res.statusCode == 200) {
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      if (data is List) {
+        return data
+            .whereType<Map>()
+            .map((e) => ChapterDTO.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      throw Exception('Dữ liệu danh sách chapter không hợp lệ.');
+    }
+    throw Exception('Failed to fetch chapter list: HTTP ${res.statusCode}');
   }
 }

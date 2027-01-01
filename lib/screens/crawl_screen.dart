@@ -610,6 +610,9 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
       final sourceData = results[0] as Map<String, dynamic>;
       final metadataResult = results[1] as Map<String, dynamic>;
 
+      // DEBUG: log full sourceData từ backend
+      print('[CrawlScreen][selectSearchResult] Full sourceData: $sourceData');
+
       // Lưu source info (tên + cover từ source)
       final sourceTitle = sourceData['title']?.toString().trim() ?? resultTitle;
       final sourceCover = sourceData['cover']?.toString().trim() ??
@@ -696,6 +699,8 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
         final sourceData = await crawlService.crawlStory(url);
         if (!mounted) return;
 
+        print('[CrawlScreen][selectSearchResult][fallback] sourceData: $sourceData');
+
         setState(() {
           sourceInfo = {
             'title': sourceData['title']?.toString().trim() ?? '',
@@ -706,6 +711,10 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
             'url': url,
           };
         });
+
+        print(
+          '[CrawlScreen][selectSearchResult][fallback] sourceInfo set: title="${sourceInfo!['title']}" cover="${sourceInfo!['cover'].isNotEmpty ? 'yes' : 'no'}"',
+        );
 
         await _fetchChaptersWithSource(url, sourceData: sourceData);
       } catch (e2) {
@@ -2164,6 +2173,10 @@ class _CrawlScreenState extends State<CrawlScreen> with TickerProviderStateMixin
     final String sourceDescription =
         sourceInfo!['description']?.toString().trim() ?? '';
     final String srcUrl = sourceInfo!['url']?.toString().trim() ?? '';
+
+    print(
+      '[CrawlScreen][_buildSourceInfoCard] Reading: title="$sourceTitle" cover="${sourceCover.isNotEmpty ? 'yes' : 'no'}" author="$sourceAuthor"',
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -3672,6 +3685,9 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
 
     final processed = _asInt(_task!['processed']);
     final total = _asInt(_task!['total']);
+    final successCount = _asInt(_task!['successCount']);
+    final failureCount = _asInt(_task!['failureCount']);
+    final skippedCount = _asInt(_task!['skippedCount']);
 
     final double progress = total > 0
         ? (processed / total).clamp(0.0, 1.0)
@@ -3713,6 +3729,27 @@ class _ProgressSheetContentState extends State<_ProgressSheetContent> {
             ),
             const SizedBox(height: 15),
             Text('Tiến độ: $processed / $total chương'),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (successCount > 0)
+                  Text(
+                    '✓ $successCount',
+                    style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w500),
+                  ),
+                if (failureCount > 0)
+                  Text(
+                    ' ✗ $failureCount',
+                    style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w500),
+                  ),
+                if (skippedCount > 0)
+                  Text(
+                    ' − $skippedCount',
+                    style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.w500),
+                  ),
+              ],
+            ),
             const SizedBox(height: 4),
             Text(
               'Trạng thái: $message',

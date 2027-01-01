@@ -1,7 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:novel_app/config/api_config.dart';
-import 'package:novel_app/screens/story_detail_screen.dart';
+import 'package:novel_app/models/Metadata.dart';
+import 'package:novel_app/screens/metadata_detail_screen.dart';
 import 'package:novel_app/services/cover_cache_manager.dart';
 import 'package:novel_app/services/story_fetcher.dart';
 
@@ -21,17 +22,16 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
   bool _initialLoading = true;
   String? _errorMessage;
 
-  // Spring Data PageRequest đánh số trang từ 0.
   int _page = 0;
-  int? _totalStories;
-  final Set<int> _loadedStoryIds = {};
-  final List<Map<String, dynamic>> _allStories = [];
+  int? _totalElements;
+  final Set<int> _loadedMetadataIds = {};
+  final List<Metadata> _allMetadata = [];
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    _loadStoriesPage(0);
+    _loadMetadataPage(0);
   }
 
   @override
@@ -46,71 +46,67 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
       return;
     }
     if (_scrollController.position.extentAfter < 200) {
-      _loadStoriesPage(_page + 1);
+      _loadMetadataPage(_page + 1);
     }
   }
 
-  Future<void> _loadStoriesPage(int page) async {
+  Future<void> _loadMetadataPage(int page) async {
     if (_isLoading || !_hasMore) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
     try {
-      final result = await _storyFetcher.fetchStoriesPage(page, _pageSize);
+      final result = await _storyFetcher.fetchMetadataList(page: page, size: _pageSize);
       if (!mounted) return;
-      final stories = result['stories'] as List<Map<String, dynamic>>;
-      final newStories = <Map<String, dynamic>>[];
-      for (final story in stories) {
-        final id = int.tryParse('${story['id']}');
-        if (id != null && !_loadedStoryIds.add(id)) {
-          continue;
+      final metadataList = result.content;
+      final newMetadata = <Metadata>[];
+      for (final meta in metadataList) {
+        final id = meta.id;
+        if (id != null && _loadedMetadataIds.add(id)) {
+          newMetadata.add(meta);
         }
-        newStories.add(story);
       }
       setState(() {
-        _allStories.addAll(newStories);
-        _page = (result['page'] as int?) ?? page;
-        final total = result['totalElements'];
-        if (total is num) {
-          _totalStories = total.toInt();
-        }
-        _hasMore = result['hasNext'] == true;
+        _allMetadata.addAll(newMetadata);
+        _page = result.page;
+        _totalElements = result.totalElements;
+        _hasMore = !result.last;
         _initialLoading = false;
       });
     } catch (e) {
       debugPrint('Lỗi tải trang truyện $page: $e');
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Không thể tải truyện. Vui lòng thử lại.';
-        _initialLoading = false;
+      _errorMessage = 'Không thể tải metadata. Vui lòng thử lại.';
+      _initialLoading = false;
+    });
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
       });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
     }
   }
+}
 
   void _retryLoading() {
     if (_isLoading) return;
-    if (_allStories.isEmpty) {
+    if (_allMetadata.isEmpty) {
       _hasMore = true;
-      _loadStoriesPage(0);
+      _loadMetadataPage(0);
     } else {
       _hasMore = true;
-      _loadStoriesPage(_page + 1);
+      _loadMetadataPage(_page + 1);
     }
   }
 
-  void _onStoryTap(Map<String, dynamic> story) {
-    final id = int.tryParse('${story['id']}');
+  void _onMetadataTap(Metadata metadata) {
+    final id = metadata.id;
     if (id == null) return;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => StoryDetailScreen(storyId: id)),
+      MaterialPageRoute(builder: (_) => MetadataDetailScreen(metadataId: id)),
     );
   }
 
@@ -122,11 +118,11 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Tất cả truyện'),
+            const Text('Tất cả metadata'),
             Text(
-              _totalStories == null
+              _totalElements == null
                   ? 'Đang tải số lượng...'
-                  : 'Tổng $_totalStories truyện',
+                  : 'Tổng $_totalElements metadata',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -141,17 +137,17 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
   }
 
   Widget _buildBody() {
-    if (_initialLoading && _allStories.isEmpty) {
+    if (_initialLoading && _allMetadata.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_allStories.isEmpty) {
+    if (_allMetadata.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_errorMessage ?? 'Chưa có truyện nào'),
+              Text(_errorMessage ?? 'Chưa có metadata nào'),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 12),
                 ElevatedButton(
@@ -167,10 +163,10 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
     return ListView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.all(16),
-      itemCount: _allStories.length + 1,
+      itemCount: _allMetadata.length + 1,
       itemBuilder: (context, index) {
-        if (index < _allStories.length) {
-          return _buildStoryItem(_allStories[index]);
+        if (index < _allMetadata.length) {
+          return _buildMetadataItem(_allMetadata[index]);
         }
         if (_errorMessage != null && !_isLoading) {
           return Padding(
@@ -189,7 +185,7 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-        if (!_hasMore && _allStories.isNotEmpty) {
+        if (!_hasMore && _allMetadata.isNotEmpty) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Column(
@@ -201,13 +197,13 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Bạn đã xem hết danh sách truyện',
+                  'Bạn đã xem hết danh sách metadata',
                   style: TextStyle(fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Đã tải ${_allStories.length}'
-                  '${_totalStories != null ? ' / $_totalStories' : ''} truyện',
+                  'Đã tải ${_allMetadata.length}'
+                  '${_totalElements != null ? ' / $_totalElements' : ''} metadata',
                   style: const TextStyle(color: Colors.grey, fontSize: 13),
                 ),
               ],
@@ -219,12 +215,12 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
     );
   }
 
-  Widget _buildStoryItem(Map<String, dynamic> story) {
-    final title = story['title']?.toString() ?? 'Chưa có tên';
-    final rawCover = story['coverUrl']?.toString() ?? '';
+  Widget _buildMetadataItem(Metadata metadata) {
+    final title = metadata.title ?? 'Chưa có tên';
+    final rawCover = metadata.coverUrl ?? '';
     final cover = rawCover.trim();
     final imageUrl = cover.isEmpty ? '' : '${ApiConfig.coverImage}/$cover';
-    final creator = story['createdByName']?.toString().trim();
+    final creator = metadata.provider?.trim();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -247,21 +243,28 @@ class _BrowseAllStoriesScreenState extends State<BrowseAllStoriesScreen> {
                   ),
                 ),
         ),
-        title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        title: Text(title, maxLines: 3, overflow: TextOverflow.ellipsis),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (creator != null && creator.isNotEmpty)
               Text(
-                'Người crawl: $creator',
+                'Nguồn: $creator',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
+            if (metadata.year != null)
+              Text(
+                'Năm: ${metadata.year}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
               ),
           ],
         ),
-        onTap: () => _onStoryTap(story),
+        onTap: () => _onMetadataTap(metadata),
       ),
     );
   }

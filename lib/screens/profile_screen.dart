@@ -15,11 +15,11 @@ import '../services/app_preference.dart';
 import '../services/auth.dart';
 import '../offline/service/offline_mode_service.dart';
 import '../services/ota.dart';
-import 'admin_management.dart';
 import 'change_password.dart';
 import 'crawl_screen.dart';
 import '/offline/screen/downloaded_stories_screen.dart';
 import 'login_screen.dart';
+import 'metadata_management_screen.dart';
 import 'my_stories.dart';
 import 'story_chapter_create.dart';
 
@@ -567,21 +567,6 @@ class _ProfilePageState extends State<ProfilePage> {
             );
           }),
           if (isAdmin)
-            _tile(
-              Icons.admin_panel_settings,
-              'Quản lý tất cả truyện',
-                  () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AdminStoryManagerScreen(
-                      adminId: user!.id,
-                    ),
-                  ),
-                );
-              },
-            ),
-          if (isAdmin)
             _tile(Icons.people, 'Quản lý người dùng', () {
               Navigator.push(
                 context,
@@ -598,6 +583,17 @@ class _ProfilePageState extends State<ProfilePage> {
                 context,
                 MaterialPageRoute(
                   builder: (_) => CrawlScreen(
+                    userId: user!.id,
+                  ),
+                ),
+              );
+            }),
+          if (isAdmin)
+            _tile(Icons.category, 'Quản lý metadata', () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => MetadataManagementScreen(
                     userId: user!.id,
                   ),
                 ),

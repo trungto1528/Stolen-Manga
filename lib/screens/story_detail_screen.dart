@@ -1303,70 +1303,535 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
   }
 
   Widget _buildStoryInformationContent() {
-    // Extract metadata from new 'metadata' field (backend MetadataDTO)
-    final metadataJson = story['metadata'];
-    final Metadata? metadata = metadataJson is Map
-        ? Metadata.fromJson(Map<String, dynamic>.from(metadataJson))
-        : null;
-
-    // Use metadata as fallback for title, description, cover
+    // Chỉ lấy thông tin từ story, KHÔNG lấy từ metadata field (metadata chung cho tất cả phiên bản)
     final displayTitle = story['title']?.toString().isNotEmpty == true
         ? story['title']?.toString() ?? ''
-        : (metadata?.title ?? '');
+        : '';
     final displayDescription = story['description']?.toString().isNotEmpty == true
         ? story['description']?.toString() ?? ''
-        : (metadata?.description ?? '');
+        : '';
+    final displayAuthor = story['author']?.toString().isNotEmpty == true
+        ? story['author']?.toString() ?? ''
+        : _infoValue('Authors');
     final displayCoverUrl = _isOffline ? null : (story['coverUrl']?.toString().isNotEmpty == true
         ? story['coverUrl']?.toString() ?? ''
-        : (metadata?.coverUrl ?? ''));
+        : '');
+
+    // Extract alternative names from information field (NOT from metadata)
+    final synonyms = _infoValue('Synonyms');
+    final englishTitle = _infoValue('English Title');
+    final japaneseTitle = _infoValue('Japanese Title');
+
+    // Collect alternative names for dropdown from information field
+    final altNameMap = <String, String>{};
+    final information = story['information'] is List
+        ? story['information'] as List
+        : <dynamic>[];
+    for (final item in information) {
+      if (item is! Map) continue;
+      final label = item['label']?.toString() ?? '';
+      final value = item['value']?.toString() ?? '';
+
+      final titleMarkerIndex = label.indexOf(': Title (');
+      if (titleMarkerIndex > 0 && label.endsWith(')') && value.isNotEmpty) {
+        final locale = label.substring(
+          titleMarkerIndex + ': Title ('.length,
+          label.length - 1,
+        );
+        altNameMap['Tên ($locale)'] = value;
+      }
+
+      if (label.endsWith(': allTitles') && value.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(value);
+          if (decoded is Map) {
+            decoded.forEach((key, titleValue) {
+              final locale = key.toString();
+              final title = titleValue.toString();
+              if (title.isNotEmpty &&
+                  locale != 'vi' &&
+                  locale != 'en' &&
+                  locale != 'ja') {
+                altNameMap['Tên ($locale)'] = title;
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      if (synonyms.isNotEmpty) {
+        altNameMap['Synonyms'] = synonyms;
+      }
+      if (englishTitle.isNotEmpty) {
+        altNameMap['English Title'] = englishTitle;
+      }
+      if (japaneseTitle.isNotEmpty) {
+        altNameMap['Japanese Title'] = japaneseTitle;
+      }
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: _buildStoryCover(coverUrl: displayCoverUrl),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayTitle,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text('Tạo bởi: ${story['createdByName'] ?? ''}'),
-                    if (_isOffline) ...[
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Đang đọc bản offline',
-                        style: TextStyle(
-                          color: Colors.green,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+        // ===== Beautiful header with cover + title overlay (story style) =====
+        Stack(
+          children: [
+            // Cover image
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: _isOffline
+                  ? (_offlineCover != null
+                      ? Image.file(
+                          _offlineCover!,
+                          height: 260,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        )
+                      : Container(
+                          height: 260,
+                          width: double.infinity,
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          child: const Icon(Icons.book, size: 56),
+                        ))
+                  : (displayCoverUrl != null && displayCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: '${ApiConfig.coverImage}/$displayCoverUrl',
+                          height: 260,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          placeholder: (_, __) => Container(
+                            height: 260,
+                            width: double.infinity,
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                          ),
+                          errorWidget: (_, __, ___) => Container(
+                            height: 260,
+                            width: double.infinity,
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            child: const Icon(Icons.book, size: 56),
+                          ),
+                        )
+                      : Container(
+                          height: 260,
+                          width: double.infinity,
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          child: const Icon(Icons.book, size: 56),
+                        )),
+            ),
+            // Gradient overlay at bottom
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                height: 130,
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(12),
+                    bottomRight: Radius.circular(12),
+                  ),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.65),
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ],
+            ),
+            // Title + chips at bottom of cover
+            Positioned(
+              bottom: 16,
+              left: 16,
+              right: 16,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    displayTitle.isEmpty ? 'Không có tiêu đề' : displayTitle,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      shadows: [
+                        Shadow(
+                          blurRadius: 6,
+                          color: Colors.black,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      if (_selectedChapterType.isNotEmpty)
+                        _buildTypeChip(_selectedChapterType, Theme.of(context).colorScheme),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // ===== Story info card (chỉ thông tin từ story, không từ metadata) =====
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (displayAuthor.isNotEmpty) ...[
+                    _buildInfoRow(
+                      Icons.person_outline,
+                      'Tác giả',
+                      displayAuthor,
+                      Theme.of(context).colorScheme,
+                    ),
+                    const Divider(height: 24),
+                  ],
+                  if (displayDescription.isNotEmpty) ...[
+                    const Text(
+                      'Mô tả',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ExpandableText(text: displayDescription),
+                  const SizedBox(height: 16),
+                ],
+                if (_infoGenres().isNotEmpty) ...[
+                  _buildInfoRow(
+                    Icons.local_offer_outlined,
+                    'Thể loại',
+                    _infoGenres().join(', '),
+                    Theme.of(context).colorScheme,
+                    isMultiline: true,
+                  ),
+                  const Divider(height: 24),
+                ],
+                  if (altNameMap.isNotEmpty) ...[
+                    _buildDropdownAltTitlesFromMap(altNameMap),
+                    const Divider(height: 24),
+                  ],
+                  // Provider info từ story (nếu có)
+                  if (story['provider']?.toString().isNotEmpty == true ||
+                      story['providerUrl']?.toString().isNotEmpty == true) ...[
+                    const SizedBox(height: 16),
+                    Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        const Icon(Icons.link_rounded, size: 20, color: Colors.grey),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                story['provider']?.toString() ?? '',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (story['providerUrl']?.toString().isNotEmpty == true)
+                                TextButton.icon(
+                                  onPressed: () => _copyMetadataUrl(
+                                    story['providerUrl']?.toString() ?? '',
+                                    story['provider']?.toString() ?? '',
+                                  ),
+                                  icon: const Icon(Icons.copy_rounded, size: 16),
+                                  label: const Text('Sao chép link'),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: ExpandableText(text: displayDescription),
+      ],
+    );
+  }
+
+  // Alternative names dropdown from map
+  Widget _buildDropdownAltTitlesFromMap(Map<String, String> altNameMap) {
+    if (altNameMap.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final entries = altNameMap.entries.toList();
+    final firstKey = entries.first.key;
+
+    _selectedAltTitle ??= firstKey;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Tên khác',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-        _buildInformation(),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outline,
+              width: 1,
+            ),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _selectedAltTitle,
+              isExpanded: true,
+              itemHeight: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 0),
+              selectedItemBuilder: (context) {
+                return entries.map((e) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    e.key,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )).toList();
+              },
+              items: entries.map((e) => DropdownMenuItem<String>(
+                value: e.key,
+                child: Text(
+                  e.key,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )).toList(),
+              onChanged: (value) {
+                if (value != null && mounted) {
+                  setState(() {
+                    _selectedAltTitle = value;
+                  });
+                }
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ===== Helper methods for metadata-style header =====
+
+  Widget _buildTypeChip(String type, ColorScheme colorScheme) {
+    final isManga = type.toLowerCase() == 'man' || type.toLowerCase() == 'manga';
+    final isWebNovel = type.toLowerCase() == 'wn' || type.toLowerCase() == 'webnovel';
+
+    return Chip(
+      label: Text(
+        isManga ? 'MANGA' : (isWebNovel ? 'WEB NOVEL' : type.toUpperCase()),
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+      ),
+      backgroundColor: isManga
+          ? Colors.blue
+          : (isWebNovel ? Colors.purple : colorScheme.primary),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildStatusChip(String status, ColorScheme colorScheme) {
+    Color bgColor;
+    switch (status.toLowerCase()) {
+      case 'ongoing':
+      case 'đang cập nhật':
+        bgColor = Colors.green;
+        break;
+      case 'completed':
+      case 'hoàn thành':
+        bgColor = Colors.blue;
+        break;
+      case 'hiatus':
+      case 'tạm ngưng':
+        bgColor = Colors.orange;
+        break;
+      default:
+        bgColor = colorScheme.primary;
+    }
+
+    return Chip(
+      label: Text(
+        status,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+      ),
+      backgroundColor: bgColor,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildInfoChip(String label, ColorScheme colorScheme) {
+    return Chip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+      backgroundColor: colorScheme.surfaceContainerHighest,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildInfoRow(
+    IconData icon,
+    String label,
+    String value,
+    ColorScheme colorScheme, {
+    bool isMultiline = false,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: colorScheme.onSurfaceVariant),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 100,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+            maxLines: isMultiline ? null : 2,
+            overflow: isMultiline ? TextOverflow.visible : TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Alternative names dropdown
+  String? _selectedAltTitle;
+  final Map<String, String> _altNameMap = {};
+
+  Widget _buildDropdownAltTitles(String altTitlesRaw) {
+    // Parse comma/semicolon separated alt titles into map
+    _altNameMap.clear();
+    final rawTitles = altTitlesRaw.split(RegExp(r'[,;，；]'));
+    for (final t in rawTitles) {
+      final trimmed = t.trim();
+      if (trimmed.isNotEmpty) {
+        _altNameMap['Tên khác: $trimmed'] = trimmed;
+      }
+    }
+
+    if (_altNameMap.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final entries = _altNameMap.entries.toList();
+    final firstKey = entries.first.key;
+
+    _selectedAltTitle ??= firstKey;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Tên khác',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outline,
+              width: 1,
+            ),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _selectedAltTitle,
+              isExpanded: true,
+              itemHeight: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 0),
+              selectedItemBuilder: (context) {
+                return entries.map((e) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    e.key,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )).toList();
+              },
+              items: entries.map((e) => DropdownMenuItem<String>(
+                value: e.key,
+                child: Text(
+                  e.key,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )).toList(),
+              onChanged: (value) {
+                if (value != null && mounted) {
+                  setState(() {
+                    _selectedAltTitle = value;
+                  });
+                }
+              },
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -2278,7 +2743,11 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(story['title']?.toString() ?? ''),
+        title: Text(
+          story['title']?.toString() ?? '',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [_buildDownloadButton()],
       ),
       body: Column(
